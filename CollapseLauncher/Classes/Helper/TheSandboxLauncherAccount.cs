@@ -19,6 +19,7 @@ internal static class TheSandboxLauncherAccount
     internal static readonly Uri OfficialOrigin = new("https://auth.game.spark108.ru/");
     private const int ConfigByteLimit = 4096;
     private static readonly CancellationTokenSource ShutdownToken = new();
+    private static readonly Lazy<Task<Uri>> AuthOrigin = new(() => Task.Run(ReadConfiguredOrigin));
     private static readonly Lazy<Task<AccountLifetime?>> Initialization = new(() => Task.Run(Open));
 
     internal static void WarmUp() => _ = Initialization.Value;
@@ -26,7 +27,11 @@ internal static class TheSandboxLauncherAccount
     internal static async Task<LauncherAuthSession?> GetSessionAsync(CancellationToken token) =>
         (await Initialization.Value.WaitAsync(token).ConfigureAwait(false))?.Session;
 
-    // Launching a game never waits for disk or for the AuthServer.
+    // The game can launch as soon as the local origin is known, without waiting for account restoration.
+    internal static Task<Uri> GetLaunchOriginAsync(CancellationToken token) => AuthOrigin.Value.WaitAsync(token);
+
+    internal static CancellationToken LaunchLifetime => ShutdownToken.Token;
+
     internal static LauncherAuthSession? ReadySession =>
         !ShutdownToken.IsCancellationRequested && Initialization.IsValueCreated && Initialization.Value.IsCompletedSuccessfully
             ? Initialization.Value.Result?.Session
@@ -46,7 +51,7 @@ internal static class TheSandboxLauncherAccount
         _ = CloseAsync(Initialization.Value);
     }
 
-    private static AccountLifetime? Open()
+    private static async Task<AccountLifetime?> Open()
     {
         LauncherAuthClient? client = null;
         DpapiRefreshTokenStore? store = null;
@@ -55,7 +60,7 @@ internal static class TheSandboxLauncherAccount
             if (ShutdownToken.IsCancellationRequested)
                 return null;
 
-            Uri origin = ReadOrigin(LauncherConfig.AppExecutableDir);
+            Uri origin = await AuthOrigin.Value.ConfigureAwait(false);
             client = new LauncherAuthClient(origin);
             try
             {
@@ -82,6 +87,16 @@ internal static class TheSandboxLauncherAccount
             store?.Dispose();
             client?.Dispose();
             return null;
+        }
+    }
+
+    private static Uri ReadConfiguredOrigin()
+    {
+        try { return ReadOrigin(LauncherConfig.AppExecutableDir); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or
+            UnauthorizedAccessException or ArgumentException or SecurityException)
+        {
+            throw new InvalidDataException("Could not read the launcher AuthServer configuration.", ex);
         }
     }
 

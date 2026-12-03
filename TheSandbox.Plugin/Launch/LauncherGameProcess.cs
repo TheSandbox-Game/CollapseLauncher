@@ -21,9 +21,14 @@ internal static class LauncherGameProcess
     /// Starts the validated executable directly, with no shell or process intermediary.
     /// The caller owns the returned process and uses the handoff outcome only as status.
     /// </summary>
-    internal static LauncherGameStart Start(string executable, LauncherAuthSession? session,
+    internal static LauncherGameStart Start(string executable, Uri origin, LauncherAuthSession? session,
         CancellationToken handoffCancellation = default, string additionalArguments = "", string? workingDirectory = null)
     {
+        handoffCancellation.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("The game launcher requires the Windows launch pipe.");
+
+        origin = LaunchPipeProtocol.ValidateOrigin(origin);
         string path = Path.GetFullPath(executable);
         var startInfo = new ProcessStartInfo(path)
         {
@@ -31,12 +36,11 @@ internal static class LauncherGameProcess
             Arguments = additionalArguments,
             UseShellExecute = false
         };
-        LauncherAccount? launchingAccount = session?.Current?.Account;
-        if (session is null || launchingAccount is null || handoffCancellation.IsCancellationRequested)
-            return StartWithoutHandoff(startInfo, LaunchHandoffOutcome.NotRequested);
-
-        if (!OperatingSystem.IsWindows())
-            return StartWithoutHandoff(startInfo, LaunchHandoffOutcome.Unavailable);
+        LauncherAccount? launchingAccount = session is not null && session.Origin == origin
+            ? session.Current?.Account : null;
+        Func<string, CancellationToken, Task<LauncherLaunchTicket>>? issueTicket = null;
+        if (session is not null && launchingAccount is not null)
+            issueTicket = (challenge, token) => IssueForSessionAsync(session, launchingAccount, challenge, token);
 
         WindowsLaunchPipe pipe;
         try
@@ -46,7 +50,7 @@ internal static class LauncherGameProcess
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or
             CryptographicException or Win32Exception)
         {
-            return StartWithoutHandoff(startInfo, LaunchHandoffOutcome.Unavailable);
+            throw new IOException("Could not open the channel for the game's AuthServer configuration.", ex);
         }
 
         // The extra launcher settings already contain a Windows argument string. Keep its
@@ -59,8 +63,7 @@ internal static class LauncherGameProcess
         {
             Process child = StartProcess(startInfo);
             return new LauncherGameStart(child,
-                pipe.SendAsync(child, (challenge, token) => IssueForSessionAsync(session, launchingAccount, challenge, token),
-                    HandoffTimeout, handoffCancellation));
+                pipe.SendAsync(child, origin, issueTicket, HandoffTimeout, handoffCancellation));
         }
         catch
         {
@@ -84,9 +87,6 @@ internal static class LauncherGameProcess
         if (current is null || current.SessionId != expected.SessionId || current.AccountId != expected.AccountId)
             throw new LauncherAuthException("invalid_token");
     }
-
-    private static LauncherGameStart StartWithoutHandoff(ProcessStartInfo startInfo, LaunchHandoffOutcome outcome) =>
-        new(StartProcess(startInfo), Task.FromResult(outcome));
 
     private static Process StartProcess(ProcessStartInfo info) =>
         Process.Start(info) ?? throw new InvalidOperationException("TheSandbox process did not start.");

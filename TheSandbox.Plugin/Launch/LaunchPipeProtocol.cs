@@ -17,14 +17,22 @@ internal static class LaunchPipeProtocol
     internal const string NamePrefix = "TheSandbox.Launch.";
 
     private static ReadOnlySpan<byte> Magic => "TSLP"u8;
-    private const byte Version = 1;
+    private const byte Version = 2;
     private const byte ChallengeType = 1;
-    private const byte TicketType = 2;
-    private const byte UnavailableType = 3;
+    private const byte ConfigurationType = 2;
     private const int HeaderSize = 8;
     private const int ProofLength = 43;
     private const int TicketLength = 46;
     private const int TicketPayloadLength = TicketLength + sizeof(long);
+    private const int MaxOriginBytes = 512;
+
+    internal static Uri ValidateOrigin(Uri address)
+    {
+        Uri origin = AuthWire.NormalizeOrigin(address);
+        if (Encoding.UTF8.GetByteCount(origin.AbsoluteUri) > MaxOriginBytes)
+            throw new InvalidDataException("The launcher's AuthServer origin is too long.");
+        return origin;
+    }
 
     internal static async Task<string> ReadChallengeAsync(Stream channel, CancellationToken token)
     {
@@ -50,13 +58,25 @@ internal static class LaunchPipeProtocol
             ticket.ExpiresAt.ToUnixTimeSeconds() > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     }
 
-    internal static async Task WriteTicketAsync(Stream channel, LauncherLaunchTicket ticket, CancellationToken token)
+    internal static async Task WriteConfigurationAsync(Stream channel, Uri origin, LauncherLaunchTicket? ticket,
+        CancellationToken token)
     {
-        byte[] frame = CreateHeader(TicketType, TicketPayloadLength);
+        string address = origin.AbsoluteUri;
+        int originBytes = Encoding.UTF8.GetByteCount(address);
+        int payloadBytes = sizeof(ushort) + originBytes + (ticket is null ? 0 : TicketPayloadLength);
+        byte[] frame = CreateHeader(ConfigurationType, checked((ushort)payloadBytes));
         try
         {
-            Encoding.ASCII.GetBytes(ticket.Ticket, frame.AsSpan(HeaderSize, TicketLength));
-            BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(HeaderSize + TicketLength), ticket.ExpiresAt.ToUnixTimeSeconds());
+            BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(HeaderSize), checked((ushort)originBytes));
+            int originOffset = HeaderSize + sizeof(ushort);
+            Encoding.UTF8.GetBytes(address, frame.AsSpan(originOffset, originBytes));
+            if (ticket is not null)
+            {
+                int ticketOffset = originOffset + originBytes;
+                Encoding.ASCII.GetBytes(ticket.Ticket, frame.AsSpan(ticketOffset, TicketLength));
+                BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(ticketOffset + TicketLength),
+                    ticket.ExpiresAt.ToUnixTimeSeconds());
+            }
             await channel.WriteAsync(frame, token).ConfigureAwait(false);
         }
         finally
@@ -64,9 +84,6 @@ internal static class LaunchPipeProtocol
             CryptographicOperations.ZeroMemory(frame);
         }
     }
-
-    internal static ValueTask WriteUnavailableAsync(Stream channel, CancellationToken token) =>
-        channel.WriteAsync(CreateHeader(UnavailableType, 0), token);
 
     private static byte[] CreateHeader(byte kind, ushort payloadLength)
     {

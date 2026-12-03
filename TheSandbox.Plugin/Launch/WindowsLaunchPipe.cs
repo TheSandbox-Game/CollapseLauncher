@@ -17,13 +17,13 @@ namespace TheSandbox.Plugin.Launch;
 
 internal enum LaunchHandoffOutcome
 {
-    NotRequested,
     Unavailable,
     TimedOut,
     Cancelled,
     ProcessExited,
     InvalidPeer,
     InvalidFrame,
+    ConfigurationSent,
     TicketSent
 }
 
@@ -37,6 +37,7 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
     private const uint RejectRemoteClients = 0x00000008;
     private const uint ProcessStillRunning = 0x00000102;
     private const int MaximumWrongPeers = 16;
+    private static readonly TimeSpan TicketTimeout = TimeSpan.FromSeconds(8);
 
     private readonly NamedPipeServerStream _channel;
     private int _started;
@@ -90,8 +91,8 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
         }
     }
 
-    internal async Task<LaunchHandoffOutcome> SendAsync(Process exactChild,
-        Func<string, CancellationToken, Task<LauncherLaunchTicket>> issueTicket, TimeSpan timeout,
+    internal async Task<LaunchHandoffOutcome> SendAsync(Process exactChild, Uri origin,
+        Func<string, CancellationToken, Task<LauncherLaunchTicket>>? issueTicket, TimeSpan timeout,
         CancellationToken cancellation)
     {
         if (Interlocked.Exchange(ref _started, 1) != 0)
@@ -109,7 +110,7 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
             if (processExit.IsCompletedSuccessfully)
                 return LaunchHandoffOutcome.ProcessExited;
 
-            exchange = ExchangeAsync(exactChild, issueTicket, lifetime.Token);
+            exchange = ExchangeAsync(exactChild, origin, issueTicket, lifetime.Token);
             Task finished = await Task.WhenAny(exchange, processExit).WaitAsync(lifetime.Token).ConfigureAwait(false);
             if (finished == processExit && !exchange.IsCompleted)
             {
@@ -143,8 +144,8 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
         }
     }
 
-    private async Task<LaunchHandoffOutcome> ExchangeAsync(Process exactChild,
-        Func<string, CancellationToken, Task<LauncherLaunchTicket>> issueTicket, CancellationToken token)
+    private async Task<LaunchHandoffOutcome> ExchangeAsync(Process exactChild, Uri origin,
+        Func<string, CancellationToken, Task<LauncherLaunchTicket>>? issueTicket, CancellationToken token)
     {
         SafeProcessHandle child = exactChild.SafeHandle;
         bool retained = false;
@@ -162,7 +163,7 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
                 if (!IsAlive(process))
                     return LaunchHandoffOutcome.ProcessExited;
                 if (IsExpectedPeer(expectedPid))
-                    return await SendToPeerAsync(process, expectedPid, issueTicket, token).ConfigureAwait(false);
+                    return await SendToPeerAsync(process, expectedPid, origin, issueTicket, token).ConfigureAwait(false);
 
                 _channel.Disconnect();
             }
@@ -176,8 +177,8 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
         }
     }
 
-    private async Task<LaunchHandoffOutcome> SendToPeerAsync(nint process, uint expectedPid,
-        Func<string, CancellationToken, Task<LauncherLaunchTicket>> issueTicket, CancellationToken token)
+    private async Task<LaunchHandoffOutcome> SendToPeerAsync(nint process, uint expectedPid, Uri origin,
+        Func<string, CancellationToken, Task<LauncherLaunchTicket>>? issueTicket, CancellationToken token)
     {
         string challenge;
         try
@@ -194,16 +195,8 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
         if (!IsExpectedPeer(expectedPid))
             return LaunchHandoffOutcome.InvalidPeer;
 
-        LauncherLaunchTicket? ticket;
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            ticket = await issueTicket(challenge, token).ConfigureAwait(false);
-        }
-        catch (LauncherAuthException)
-        {
-            ticket = null;
-        }
+        LauncherLaunchTicket? ticket = issueTicket is null
+            ? null : await TryIssueTicketAsync(issueTicket, challenge, token).ConfigureAwait(false);
 
         token.ThrowIfCancellationRequested();
         if (!IsAlive(process))
@@ -211,14 +204,28 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
         if (!IsExpectedPeer(expectedPid))
             return LaunchHandoffOutcome.InvalidPeer;
 
-        if (!LaunchPipeProtocol.IsCurrentTicket(ticket))
-        {
-            await LaunchPipeProtocol.WriteUnavailableAsync(_channel, token).ConfigureAwait(false);
-            return LaunchHandoffOutcome.Unavailable;
-        }
+        if (!LaunchPipeProtocol.IsCurrentTicket(ticket)) ticket = null;
+        await LaunchPipeProtocol.WriteConfigurationAsync(_channel, origin, ticket, token).ConfigureAwait(false);
+        return ticket is null ? LaunchHandoffOutcome.ConfigurationSent : LaunchHandoffOutcome.TicketSent;
+    }
 
-        await LaunchPipeProtocol.WriteTicketAsync(_channel, ticket!, token).ConfigureAwait(false);
-        return LaunchHandoffOutcome.TicketSent;
+    private static async Task<LauncherLaunchTicket?> TryIssueTicketAsync(
+        Func<string, CancellationToken, Task<LauncherLaunchTicket>> issueTicket, string challenge, CancellationToken token)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TicketTimeout);
+        Task<LauncherLaunchTicket>? issuing = null;
+        try
+        {
+            issuing = issueTicket(challenge, deadline.Token);
+            return await issuing.WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (LauncherAuthException) { return null; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            if (issuing is not null) _ = ObserveCompletionAsync(issuing);
+            return null;
+        }
     }
 
     private bool IsExpectedPeer(uint expectedPid) =>

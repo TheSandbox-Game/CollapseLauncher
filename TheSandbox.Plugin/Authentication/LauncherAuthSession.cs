@@ -30,6 +30,8 @@ internal sealed class LauncherAuthSession
         _store = store;
     }
 
+    internal Uri Origin => _client.Origin;
+
     internal LauncherAuthenticationState? Current
     {
         get

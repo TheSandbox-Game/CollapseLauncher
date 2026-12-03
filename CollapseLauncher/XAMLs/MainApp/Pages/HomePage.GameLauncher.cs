@@ -122,14 +122,17 @@ public partial class HomePage
                         return;
                     }
 
+                    Uri authOrigin = await TheSandboxLauncherAccount.GetLaunchOriginAsync(PageToken.Token);
                     LauncherGameStart launch;
                     using (var lease = _gamePreset is PluginPresetConfigWrapper
                         { PluginGameManager: ITheSandboxGameInstallation installation }
                         ? await TheSandboxInstallationUi.PrepareLaunchAsync(installation, GameDirPath, PageToken.Token)
                         : null)
                     {
-                        launch = LauncherGameProcess.Start(exePath,
-                            TheSandboxLauncherAccount.ReadySession, PageToken.Token, additionalArguments, workingDir);
+                        PageToken.Token.ThrowIfCancellationRequested();
+                        launch = LauncherGameProcess.Start(exePath, authOrigin,
+                            TheSandboxLauncherAccount.ReadySession, TheSandboxLauncherAccount.LaunchLifetime,
+                            additionalArguments, workingDir);
                     }
                     proc = launch.Game;
                     theSandboxProcessExit = TrackTheSandboxGameAsync(launch);
@@ -224,7 +227,7 @@ public partial class HomePage
         {
             IsSkippingUpdateCheck = false;
         }
-        catch (Exception ex) when (isTheSandbox && ex is (IOException or InvalidOperationException or UnauthorizedAccessException))
+        catch (Exception ex) when (isTheSandbox && ex is (IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException))
         {
             ErrorSender.SendException(ex);
             IsSkippingUpdateCheck = false;
@@ -246,7 +249,7 @@ public partial class HomePage
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
         {
-            // The game owns its normal login flow even if the optional handoff fails.
+            // The game presents the startup error if it cannot receive its configuration.
         }
     }
 
