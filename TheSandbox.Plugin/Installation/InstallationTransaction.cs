@@ -15,7 +15,7 @@ internal sealed class InstallationTransaction(string workspace,
     internal async Task<InstalledInstallation?> ReadInstalledAsync(string gameRoot, CancellationToken token)
     {
         var state = OpenState(gameRoot);
-        using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        using var lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token, requireCleanup: false).ConfigureAwait(false);
         return (await state.ReadReceiptAsync(token).ConfigureAwait(false))?.Installation;
     }
@@ -23,7 +23,7 @@ internal sealed class InstallationTransaction(string workspace,
     internal async Task<bool> RecoverAsync(string gameRoot, CancellationToken token)
     {
         var state = OpenState(gameRoot);
-        using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        using var lease = await state.AcquireAsync(token).ConfigureAwait(false);
         return await RecoverLockedAsync(state, token).ConfigureAwait(false);
     }
 
@@ -31,9 +31,16 @@ internal sealed class InstallationTransaction(string workspace,
     internal async Task<IDisposable> AcquireLaunchPermitAsync(string gameRoot, CancellationToken token)
     {
         var state = OpenState(gameRoot);
-        FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        IDisposable lease;
+        try { lease = await state.AcquireAsync(token).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !state.HasTransactionDirectory())
+        {
+            token.ThrowIfCancellationRequested();
+            return UnmanagedLaunchPermit.Instance;
+        }
         try
         {
+            state.ValidateReceiptAccess();
             await RecoverLockedAsync(state, token, requireCleanup: false).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             return lease;
@@ -45,12 +52,13 @@ internal sealed class InstallationTransaction(string workspace,
         }
     }
 
-    internal async Task<InstalledInstallation> AdoptAsync(string gameRoot, VerifiedDistributionRelease release, CancellationToken token)
+    internal async Task<InstalledInstallation> AdoptAsync(string gameRoot, VerifiedDistributionRelease release,
+        CancellationToken token, Func<VerifiedDistributionRelease, CancellationToken, Task<IDisposable>>? authorizeCommit = null)
     {
         ArgumentNullException.ThrowIfNull(release);
         VerifiedFileManifest files = release.Files;
         var state = OpenState(gameRoot);
-        using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        using var lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token).ConfigureAwait(false);
         var existing = await state.ReadReceiptAsync(token).ConfigureAwait(false);
         if (existing?.Installation is not null)
@@ -60,16 +68,19 @@ internal sealed class InstallationTransaction(string workspace,
         if (!check.IsComplete) throw new InvalidDataException("The installation does not match the verified release.");
         token.ThrowIfCancellationRequested();
         var installed = new InstalledInstallation(state.Root, Guid.NewGuid(), files.Manifest, release.Publication.Checkpoint);
+        using var permission = authorizeCommit == null ? null : await authorizeCommit(release, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         await state.WriteInstalledAsync(installed).ConfigureAwait(false);
         return installed;
     }
 
-    internal async Task<InstalledInstallation> ApplyAsync(StagedInstallation staged, CancellationToken token)
+    internal async Task<InstalledInstallation> ApplyAsync(StagedInstallation staged, CancellationToken token,
+        Func<VerifiedDistributionRelease, CancellationToken, Task<IDisposable>>? authorizeCommit = null)
     {
         ArgumentNullException.ThrowIfNull(staged);
         token.ThrowIfCancellationRequested();
         var state = OpenState(staged.Plan.RootPath);
-        using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        using var lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token).ConfigureAwait(false);
         var receipt = await state.ReadReceiptAsync(token).ConfigureAwait(false);
         var previous = receipt?.Installation;
@@ -87,6 +98,7 @@ internal sealed class InstallationTransaction(string workspace,
             var final = await ManagedInstallation.VerifyAsync(state.Root, release.Files, token).ConfigureAwait(false);
             if (!final.IsComplete) throw new InvalidDataException("The prepared files did not produce the verified installation.");
             WindowsInstallationProcess.RequireStopped(state.Root);
+            using var permission = authorizeCommit == null ? null : await authorizeCommit(release, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             await state.WriteInstalledAsync(installed).ConfigureAwait(false);
         }, token).ConfigureAwait(false);
@@ -96,7 +108,7 @@ internal sealed class InstallationTransaction(string workspace,
     internal async Task<InstallationUninstallResult> UninstallAsync(string gameRoot, CancellationToken token)
     {
         var state = OpenState(gameRoot);
-        using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        using var lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token).ConfigureAwait(false);
         var receipt = await state.ReadReceiptAsync(token).ConfigureAwait(false);
         if (receipt?.Installation is not { } installed)
@@ -376,4 +388,10 @@ internal sealed class InstallationTransaction(string workspace,
 
     private static InvalidDataException RecoveryConflict(string path) =>
         new($"The installation changed during recovery. The private backup for {path} was preserved.");
+
+    private sealed class UnmanagedLaunchPermit : IDisposable
+    {
+        internal static readonly UnmanagedLaunchPermit Instance = new();
+        public void Dispose() { }
+    }
 }

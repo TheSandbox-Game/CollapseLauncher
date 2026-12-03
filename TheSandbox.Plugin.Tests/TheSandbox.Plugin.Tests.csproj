@@ -13,8 +13,10 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="$(DistributionContractsProject)" />
-    <Compile Include="../TheSandbox.Plugin/Installation/ManagedInstallation.cs" Link="Installation/ManagedInstallation.cs" />
-    <Compile Include="../TheSandbox.Plugin/Installation/ManagedInstallationPath.cs" Link="Installation/ManagedInstallationPath.cs" />
+    <Compile Include="../TheSandbox.Plugin/Distribution/*.cs" Link="Distribution/%(Filename)%(Extension)" />
+    <Compile Include="../TheSandbox.Plugin/Installation/*.cs"
+      Exclude="../TheSandbox.Plugin/Installation/DistributionInstallation.cs;../TheSandbox.Plugin/Installation/SharpHdiffPatchApplier.cs;../TheSandbox.Plugin/Installation/ITheSandboxGameInstallation.cs"
+      Link="Installation/%(Filename)%(Extension)" />
     <Compile Include="../TheSandbox.Plugin/News/LauncherNewsClient.cs" Link="News/LauncherNewsClient.cs" />
     <Compile Include="../TheSandbox.Plugin/News/LauncherNewsFeed.cs" Link="News/LauncherNewsFeed.cs" />
     <Compile Include="../TheSandbox.Plugin/News/LauncherNewsMediaCache.cs" Link="News/LauncherNewsMediaCache.cs" />

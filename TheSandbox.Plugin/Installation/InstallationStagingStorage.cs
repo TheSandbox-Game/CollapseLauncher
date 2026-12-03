@@ -22,11 +22,13 @@ internal sealed class InstallationStagingStorage(string root, DistributionHttpTr
         string blobRelative = kind == DistributionObjectKind.File ? FullObjectPath(hash) : prefix + hash + ".blob";
         string blob = Resolve(blobRelative);
         Directory.CreateDirectory(Path.GetDirectoryName(blob)!);
+        InstallationWorkspaceSecurity.RequireFileIfPresent(blob);
         if (await InstallationStager.IsVerifiedAsync(blob, size, hash, token).ConfigureAwait(false))
             return blobRelative;
 
         File.Delete(blob);
         string partial = Resolve(prefix + hash + ".part");
+        InstallationWorkspaceSecurity.RequireFileIfPresent(partial);
         long previous = 0;
         using (FileStream? existing = ManagedInstallationPath.OpenForVerification(partial))
             if (existing is not null)

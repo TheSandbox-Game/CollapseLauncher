@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
 using TheSandbox.Distribution.Contracts;
 using TheSandbox.Distribution.Contracts.Security;
 
@@ -7,7 +8,11 @@ namespace TheSandbox.Plugin.Distribution;
 
 /// <summary>A release that passed all four signature and channel checks.</summary>
 internal sealed record VerifiedDistributionRelease(
-    VerifiedPublication Publication, VerifiedFileManifest Files, PatchManifest Patches, bool FromCache);
+    VerifiedPublication Publication, VerifiedFileManifest Files, PatchManifest Patches, bool FromCache)
+{
+    internal DistributionHighWater? CommitCheckpoint { get; init; }
+    internal DateTimeOffset CommitExpiresAt { get; init; }
+}
 
 /// <summary>Verifies Distribution metadata using a trusted public key supplied by the launcher.</summary>
 internal sealed class VerifiedDistributionClient
@@ -71,7 +76,8 @@ internal sealed class VerifiedDistributionClient
             var files = VerifyFiles(saved.Files, publication, trust);
             var patches = VerifyPatches(saved.Patches, publication, files, trust);
             token.ThrowIfCancellationRequested();
-            return new VerifiedDistributionRelease(publication, files, patches, FromCache: true);
+            return AuthorizeCommit(new VerifiedDistributionRelease(publication, files, patches, FromCache: true),
+                trust.Checkpoint, saved.Trust, saved.Latest, saved.Files, saved.Patches);
         }
     }
 
@@ -107,7 +113,59 @@ internal sealed class VerifiedDistributionClient
         await _cache.WriteSnapshotAsync(new DistributionMetadataSnapshot(trustDocument, latestDocument,
             fileDocument, patchDocument), token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return new VerifiedDistributionRelease(publication, files, patches, FromCache: false);
+        return AuthorizeCommit(new VerifiedDistributionRelease(publication, files, patches, FromCache: false),
+            trust.Checkpoint, trustDocument, latestDocument, fileDocument, patchDocument);
+    }
+
+    internal async Task<IDisposable> AcquireCommitPermitAsync(VerifiedDistributionRelease release, CancellationToken token)
+    {
+        FileStream lease = await _cache.AcquireAsync(token).ConfigureAwait(false);
+        try
+        {
+            var current = await _cache.ReadCheckpointAsync(token).ConfigureAwait(false);
+            if (current == null || current != release.CommitCheckpoint || release.CommitExpiresAt <= _clock.GetUtcNow())
+                throw new InvalidDataException("The prepared release is no longer authorized. Refresh the launcher and try again.");
+            token.ThrowIfCancellationRequested();
+            return lease;
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    private static VerifiedDistributionRelease AuthorizeCommit(VerifiedDistributionRelease release,
+        TrustCheckpoint trusted, SignedDistributionDocument trustDocument, SignedDistributionDocument latest,
+        SignedDistributionDocument files, SignedDistributionDocument patches)
+    {
+        // The metadata and every signature have already passed verification. Keep only the identity and
+        // earliest expiration needed to recheck authorization under the cache lock at the transaction boundary.
+        var signers = new HashSet<string>(StringComparer.Ordinal)
+        {
+            DetachedMetadataSignature.ReadKeyId(latest.Signature),
+            DetachedMetadataSignature.ReadKeyId(files.Signature),
+            DetachedMetadataSignature.ReadKeyId(patches.Signature)
+        };
+        using var document = JsonDocument.Parse(trustDocument.Payload);
+        var trust = document.RootElement;
+        DateTimeOffset deadline = release.Publication.Latest.ExpiresAt;
+        DateTimeOffset trustExpires = trust.GetProperty("expiresAt").GetDateTimeOffset();
+        if (trustExpires < deadline) deadline = trustExpires;
+        foreach (var key in trust.GetProperty("keys").EnumerateArray())
+        {
+            if (!signers.Remove(key.GetProperty("keyId").GetString()!)) continue;
+            DateTimeOffset expires = key.GetProperty("validUntil").GetDateTimeOffset();
+            if (expires < deadline) deadline = expires;
+        }
+
+        if (signers.Count != 0)
+            throw new InvalidDataException("The verified release contains an unexpected signing key.");
+        return release with
+        {
+            CommitCheckpoint = new DistributionHighWater(trusted, release.Publication.Checkpoint),
+            CommitExpiresAt = deadline
+        };
     }
 
     private ReleaseTrust VerifyTrust(SignedDistributionDocument value, ECDsa root, TrustCheckpoint? previous) =>

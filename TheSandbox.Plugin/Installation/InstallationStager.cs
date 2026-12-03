@@ -29,7 +29,11 @@ internal sealed class InstallationStager(DistributionHttpTransport transport, st
             !string.Equals(Path.GetPathRoot(live), Path.GetPathRoot(workspace), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Installation staging requires a separate private directory on the installation volume.");
 
-        Directory.CreateDirectory(workspace);
+        using var security = InstallationWorkspaceSecurity.Open(workspace);
+        security.EnsureChildDirectory(Path.Combine(workspace, "operations"));
+        security.EnsureChildDirectory(Path.Combine(workspace, "objects"));
+        security.EnsureChildDirectory(Path.Combine(workspace, "objects", "files"));
+        security.EnsureChildDirectory(Path.Combine(workspace, "objects", "patches"));
         using FileStream lease = await AcquireAsync(workspace, token).ConfigureAwait(false);
         var storage = new InstallationStagingStorage(workspace, transport);
         RequireFreeSpace(workspace, plan.StagedFileBytes);
@@ -58,9 +62,12 @@ internal sealed class InstallationStager(DistributionHttpTransport transport, st
                     await TryCopyAsync(filesDirectory, stagedSource, destination, file.Size, file.Sha256,
                         requireDestinationSpace: true, token).ConfigureAwait(false);
                 if (!prepared && entry.Action == InstallationAction.UsePatch)
-                    prepared = await TryCopyAsync(workspace, InstallationStagingStorage.FullObjectPath(file.Sha256),
-                        destination, file.Size, file.Sha256,
+                {
+                    string cached = InstallationStagingStorage.FullObjectPath(file.Sha256);
+                    InstallationWorkspaceSecurity.RequireFileIfPresent(storage.Resolve(cached));
+                    prepared = await TryCopyAsync(workspace, cached, destination, file.Size, file.Sha256,
                         requireDestinationSpace: true, token).ConfigureAwait(false);
+                }
 
                 if (!prepared)
                     prepared = entry.Action switch
@@ -196,7 +203,11 @@ internal sealed class InstallationStager(DistributionHttpTransport transport, st
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try
+            {
+                InstallationWorkspaceSecurity.RequireFileIfPresent(path);
+                return InstallationWorkspaceSecurity.OpenPrivateFile(path, FileMode.OpenOrCreate, 4096, FileOptions.None);
+            }
             catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(50), token).ConfigureAwait(false);

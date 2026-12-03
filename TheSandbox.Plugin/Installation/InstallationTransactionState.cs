@@ -49,28 +49,68 @@ internal sealed partial class InstallationTransactionState
     internal string Workspace { get; }
     internal string DirectoryPath { get; }
 
-    internal string Backup(Guid id, int index) => ManagedInstallationPath.ResolveFile(DirectoryPath,
-        $"rollback-{id:N}/{index:D5}.bin");
+    internal string Backup(Guid id, int index) => ManagedInstallationPath.ResolveFile(BackupDirectory(id), $"{index:D5}.bin");
 
-    internal string BackupDirectory(Guid id) => ManagedInstallationPath.ValidateRoot(Path.Combine(DirectoryPath, $"rollback-{id:N}"));
+    internal string BackupDirectory(Guid id)
+    {
+        string path = ManagedInstallationPath.ValidateRoot(Path.Combine(DirectoryPath, $"rollback-{id:N}"));
+        InstallationWorkspaceSecurity.RequireDirectoryIfPresent(path);
+        return path;
+    }
 
-    internal string Operation(Guid id) => ManagedInstallationPath.ValidateRoot(Path.Combine(Workspace, "operations", id.ToString("N")));
+    internal string Operation(Guid id)
+    {
+        string parent = Path.Combine(Workspace, "operations");
+        string path = ManagedInstallationPath.ValidateRoot(Path.Combine(parent, id.ToString("N")));
+        InstallationWorkspaceSecurity.RequireDirectoryIfPresent(parent);
+        InstallationWorkspaceSecurity.RequireDirectoryIfPresent(path);
+        return path;
+    }
 
-    internal string Staged(Guid operation, string path) => ManagedInstallationPath.ResolveFile(Path.Combine(Operation(operation), "files"), path);
+    internal string Staged(Guid operation, string path)
+    {
+        string root = Path.Combine(Operation(operation), "files");
+        string file = ManagedInstallationPath.ResolveFile(root, path);
+        for (string? parent = Path.GetDirectoryName(file); parent is not null; parent = Path.GetDirectoryName(parent))
+        {
+            InstallationWorkspaceSecurity.RequireDirectoryIfPresent(parent);
+            if (parent.Equals(root, StringComparison.OrdinalIgnoreCase)) break;
+        }
+        InstallationWorkspaceSecurity.RequireFileIfPresent(file);
+        return file;
+    }
 
-    internal async Task<FileStream> AcquireAsync(CancellationToken token)
+    internal bool HasTransactionDirectory() => InstallationWorkspaceSecurity.Exists(DirectoryPath);
+
+    internal void ValidateReceiptAccess() => InstallationWorkspaceSecurity.RequireFileIfPresent(
+        ManagedInstallationPath.ResolveFile(DirectoryPath, "installed.bin"));
+
+    internal async Task<IDisposable> AcquireAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(DirectoryPath);
-        string path = ManagedInstallationPath.ResolveFile(DirectoryPath, "apply.lock");
-        while (true)
+        var scope = InstallationWorkspaceSecurity.Open(Workspace, DirectoryPath);
+        try
         {
-            token.ThrowIfCancellationRequested();
-            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+            string path = ManagedInstallationPath.ResolveFile(DirectoryPath, "apply.lock");
+            while (true)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(50), token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    InstallationWorkspaceSecurity.RequireFileIfPresent(path);
+                    return new WorkspaceLock(InstallationWorkspaceSecurity.OpenPrivateFile(path, FileMode.OpenOrCreate,
+                        4096, FileOptions.None), scope);
+                }
+                catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), token).ConfigureAwait(false);
+                }
             }
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
         }
     }
 
@@ -119,6 +159,7 @@ internal sealed partial class InstallationTransactionState
     private async Task<T?> ReadAsync<T>(string name, byte[] magic, JsonTypeInfo<T> type, CancellationToken token) where T : class
     {
         string path = ManagedInstallationPath.ResolveFile(DirectoryPath, name);
+        InstallationWorkspaceSecurity.RequireFileIfPresent(path);
         using FileStream? stream = ManagedInstallationPath.OpenForVerification(path);
         if (stream is null) return null;
         if (stream.Length is <= HeaderSize or > FileLimit) throw InvalidState();
@@ -142,11 +183,12 @@ internal sealed partial class InstallationTransactionState
         SHA256.HashData(payload, header.AsSpan(magic.Length));
 
         string path = ManagedInstallationPath.ResolveFile(DirectoryPath, name);
+        InstallationWorkspaceSecurity.RequireFileIfPresent(path);
         string temporary = ManagedInstallationPath.ResolveFile(DirectoryPath, $"state-{Guid.NewGuid():N}.tmp");
         bool created = false;
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            using (var stream = InstallationWorkspaceSecurity.OpenPrivateFile(temporary, FileMode.CreateNew,
                        64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
                 created = true;
@@ -209,6 +251,15 @@ internal sealed partial class InstallationTransactionState
     }
 
     private static InvalidDataException InvalidState() => new("Invalid installation transaction state.");
+
+    private sealed class WorkspaceLock(FileStream stream, InstallationWorkspaceSecurity scope) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { stream.Dispose(); }
+            finally { scope.Dispose(); }
+        }
+    }
 
     internal sealed record StoredReceipt([property: JsonRequired] Guid TransactionId, [property: JsonRequired] string RootPath,
         [property: JsonRequired] PublicationCheckpoint? Publication, [property: JsonRequired] byte[]? Manifest);

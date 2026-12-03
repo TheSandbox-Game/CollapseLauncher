@@ -112,7 +112,7 @@ internal sealed class DistributionInstallation : IDisposable
             var (plan, previous) = await PrepareAsync(root, transaction, token).ConfigureAwait(false);
             if (previous == null && plan.Files.All(file => file.KeepInPlace))
             {
-                await transaction.AdoptAsync(root, plan.Release, token).ConfigureAwait(false);
+                await transaction.AdoptAsync(root, plan.Release, token, client.AcquireCommitPermitAsync).ConfigureAwait(false);
             }
             else
             {
@@ -120,7 +120,7 @@ internal sealed class DistributionInstallation : IDisposable
                 var staged = await new InstallationStager(transport, workspace, patcher)
                     .StageAsync(plan, token, stageProgress).ConfigureAwait(false);
                 progressState?.Invoke(kind == GameInstallerKind.Update ? InstallProgressState.Updating : InstallProgressState.Install);
-                await transaction.ApplyAsync(staged, token).ConfigureAwait(false);
+                await transaction.ApplyAsync(staged, token, client.AcquireCommitPermitAsync).ConfigureAwait(false);
             }
             progressState?.Invoke(InstallProgressState.Completed);
         }
