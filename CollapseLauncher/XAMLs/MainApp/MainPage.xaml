@@ -8,6 +8,7 @@
       xmlns:helper="using:CollapseLauncher.Helper"
       xmlns:metadata="using:CollapseLauncher.Helper.Metadata"
       xmlns:pages="using:CollapseLauncher.Pages"
+      xmlns:shared="using:Hi3Helper.Shared.Region"
       Unloaded="Page_Unloaded">
     <Page.Resources>
         <ThemeShadow x:Name="SharedShadow" />
@@ -538,7 +539,8 @@
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    Opacity="1"
-                                   Source="ms-appx:///Assets/Images/GameMascot/PaimonSleep-MonoTransparent.png" />
+                                   Source="ms-appx:///Assets/Images/GameMascot/PaimonSleep-MonoTransparent.png"
+                                   Visibility="{x:Bind shared:LauncherProduct.IsTheSandbox, Converter={StaticResource InverseBooleanVisibilityConverter}}" />
                             <Grid Padding="24,8"
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"

@@ -12,7 +12,8 @@ param(
     [string]$Dotnet = 'dotnet',
     [string]$Vpk = 'vpk',
     [string]$NuGetPackages,
-    [switch]$Fixture
+    [switch]$Fixture,
+    [switch]$AcceptanceFixture
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,7 +40,8 @@ if ($Version -notmatch '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]
 }
 $velVersion = ($project.Project.ItemGroup.PackageReference | Where-Object Include -eq 'Velopack').Version
 if (-not $velVersion) { throw 'Не удалось определить версию Velopack из проекта лаунчера.' }
-$packageId = 'TheSandbox.Launcher'
+if ($AcceptanceFixture -and -not $Fixture) { throw 'Для AcceptanceFixture требуется режим Fixture.' }
+$packageId = if ($AcceptanceFixture) { 'TheSandbox.Launcher.Acceptance' } else { 'TheSandbox.Launcher' }
 $channel = 'thesandbox-stable'
 $distribution = Get-LauncherHttpsAddress $DistributionOrigin 'DistributionOrigin'
 $feed = Get-LauncherHttpsAddress $UpdateFeed 'UpdateFeed' -Feed
@@ -47,6 +49,9 @@ $distributionFingerprint = Get-LauncherPublicKeyFingerprint $DistributionPublicK
 $updateFingerprint = Get-LauncherPublicKeyFingerprint $UpdatePublicKey 'UpdatePublicKey'
 if (-not $AuthOrigin) { $AuthOrigin = (Get-Content -LiteralPath (Join-Path $source 'auth.example.json') -Raw | ConvertFrom-Json).serverUrl }
 $auth = Get-LauncherHttpsAddress $AuthOrigin 'AuthOrigin'
+if ($AcceptanceFixture -and @($auth, $distribution, $feed).Where({ ([uri]$_).Host -ne '127.0.0.1' }).Count -ne 0) {
+    throw 'В AcceptanceFixture разрешены только адреса HTTPS 127.0.0.1.'
+}
 
 $buildRoot = Get-LauncherBuildRoot $source $BuildRoot -Create
 $destination = Resolve-LauncherBuildPath $buildRoot $OutputDirectory
@@ -108,7 +113,8 @@ try {
         '-p:NuGetAudit=false', '-p:RestoreUseStaticGraphEvaluation=false',
         "-p:RestoreConfigFile=$restoreConfig",
         "-p:CustomAfterMicrosoftCommonTargets=$restoreTargets", "-p:CustomAfterMicrosoftCommonCrossTargetingTargets=$restoreTargets",
-        "-p:TheSandboxLauncherRestoreSourceRoot=$source")
+        "-p:TheSandboxLauncherRestoreSourceRoot=$source",
+        "-p:TheSandboxAcceptanceFixture=$($AcceptanceFixture.IsPresent.ToString().ToLowerInvariant())")
     Invoke-LauncherTool $Dotnet (@('publish', $pluginProject, '-c', 'Release', '-r', 'win-x64', '--output', $pluginScratch,
         '--artifacts-path', (Join-Path $work 'PluginArtifacts'), "-p:TheSandboxDistributionOrigin=$distribution",
         "-p:TheSandboxLauncherRestoreLockRoot=$(Join-Path $work 'PluginLocks')",
@@ -168,7 +174,8 @@ try {
         throw 'Исполняемый файл или встроенный плагин содержит неверную идентичность продукта.'
     }
 
-    $packTitle = if ($Fixture) { 'TheSandbox Launcher Test Fixture' } else { 'TheSandbox Launcher' }
+    $packTitle = if ($AcceptanceFixture) { 'TheSandbox Launcher Acceptance' }
+        elseif ($Fixture) { 'TheSandbox Launcher Test Fixture' } else { 'TheSandbox Launcher' }
     Invoke-LauncherTool $Vpk @('pack', '--skip-updates', '-u', $packageId, '-v', $Version, '-r', 'win-x64', '-c', $channel,
         '-p', $app, '-o', $prepared, '-e', 'CollapseLauncher.exe', '--packTitle', $packTitle, '--icon', $launcherIcon,
         '--packAuthors', 'TheSandbox Game', '--delta', 'None', '--skipVeloAppCheck') (Join-Path $logs 'Velopack.log')

@@ -9,6 +9,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Product>TheSandbox Launcher Update Worker</Product>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TheSandboxAcceptanceFixture)' == 'true'">
+    <DefineConstants>$(DefineConstants);THESANDBOX_ACCEPTANCE_FIXTURE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
     <AssemblyMetadata Include="TheSandboxLauncherUpdatePublicKey" Value="$(TheSandboxLauncherUpdatePublicKey)" />

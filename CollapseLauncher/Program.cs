@@ -690,13 +690,17 @@ namespace CollapseLauncher
         private static void InitLocale()
         {
             Locale.Current.InitLocale();
-            if (IsFirstInstall)
-            {
-                string localeFirstInstallName = CultureInfo.CurrentUICulture.Name;
-                SetAppConfigValue("AppLanguage", localeFirstInstallName);
-            }
-
             string? localeId = GetAppConfigValue("AppLanguage").ToString();
+            if (LauncherProduct.IsTheSandbox)
+            {
+                localeId = IsFirstInstall ? LauncherProduct.DefaultLanguage : Locale.GetTheSandboxLocale(localeId);
+                SetAppConfigValue("AppLanguage", localeId);
+            }
+            else if (IsFirstInstall)
+            {
+                localeId = CultureInfo.CurrentUICulture.Name;
+                SetAppConfigValue("AppLanguage", localeId);
+            }
 
             if (!Locale.Current.TryLoadLocaleFrom(localeId))
             {

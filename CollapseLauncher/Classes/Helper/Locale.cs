@@ -107,6 +107,9 @@ public partial class Locale : NotifyPropertyChanged
     {
         foreach (string localePath in Directory.EnumerateFiles(localeDir, "*.json", SearchOption.TopDirectoryOnly))
         {
+            if (LauncherProduct.IsTheSandbox && !IsTheSandboxLocaleFile(localePath))
+                continue;
+
             using FileStream fileStream = File.Open(localePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             LangParamsBase? langParam = fileStream.Deserialize(LocaleJsonContext.Default.LangParamsBase);
 
@@ -126,6 +129,19 @@ public partial class Locale : NotifyPropertyChanged
                                 LogType.Error,
                                 true);
         }
+    }
+
+    internal static string GetTheSandboxLocale(string? locale) =>
+        string.Equals(locale, "en-US", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(locale, "en_US", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(locale, "en", StringComparison.OrdinalIgnoreCase)
+            ? "en-US" : LauncherProduct.DefaultLanguage;
+
+    private static bool IsTheSandboxLocaleFile(string path)
+    {
+        string file = Path.GetFileName(path);
+        return file.Equals("ru_RU.json", StringComparison.OrdinalIgnoreCase) ||
+               file.Equals("en_US.json", StringComparison.OrdinalIgnoreCase);
     }
 
     public bool TryLoadLocaleFrom(int localeIndex)
@@ -229,6 +245,9 @@ public partial class Locale : NotifyPropertyChanged
         {
             return false;
         }
+
+        if (LauncherProduct.IsTheSandbox && !IsTheSandboxLocaleFile(fileInfo.Name))
+            return false;
 
         if (!fileInfo.Exists)
         {

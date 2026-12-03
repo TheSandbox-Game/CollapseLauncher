@@ -13,7 +13,11 @@ namespace CollapseLauncher.Helper.Update;
 internal sealed record TheSandboxLauncherUpdateManifest(Version Version, string FileName, long Size, string Sha256,
     DateTimeOffset PublishedAt, DateTimeOffset ExpiresAt, string Notes)
 {
+#if THESANDBOX_ACCEPTANCE_FIXTURE
+    internal const string PackageId = "TheSandbox.Launcher.Acceptance";
+#else
     internal const string PackageId = "TheSandbox.Launcher";
+#endif
     internal const string Channel = "thesandbox-stable";
     internal const string Platform = "win-x64";
     internal const int MaximumManifestBytes = 32 * 1024;

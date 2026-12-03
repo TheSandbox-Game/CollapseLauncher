@@ -19,10 +19,13 @@ $destination = Resolve-LauncherBuildPath $buildRoot $(if ($OutputDirectory) { $O
 if (Test-Path -LiteralPath $destination) { throw 'Выберите новый каталог для подписанной выдачи.' }
 
 $manifest = Read-LauncherBuildManifest $build
-if ($manifest.schemaVersion -ne 1 -or $manifest.packageId -cne 'TheSandbox.Launcher' -or
+$packageId = if ($Fixture -and $manifest.packageId -ceq 'TheSandbox.Launcher.Acceptance') {
+    'TheSandbox.Launcher.Acceptance'
+} else { 'TheSandbox.Launcher' }
+if ($manifest.schemaVersion -ne 1 -or $manifest.packageId -cne $packageId -or
     $manifest.channel -cne 'thesandbox-stable' -or $manifest.platform -cne 'win-x64' -or
     $manifest.version -notmatch '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$' -or
-    $manifest.fullPackage -cne "TheSandbox.Launcher-$($manifest.version)-thesandbox-stable-full.nupkg") {
+    $manifest.fullPackage -cne "$packageId-$($manifest.version)-thesandbox-stable-full.nupkg") {
     throw 'Не удалось определить подготовленный пакет TheSandbox Launcher.'
 }
 if ($Fixture) {

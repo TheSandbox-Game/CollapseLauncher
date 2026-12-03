@@ -2,6 +2,7 @@
 
     <PropertyGroup Condition="'$(TheSandboxProduct)' == 'true'">
         <DefineConstants>$(DefineConstants);THESANDBOX_PRODUCT</DefineConstants>
+        <DefineConstants Condition="'$(TheSandboxAcceptanceFixture)' == 'true'">$(DefineConstants);THESANDBOX_ACCEPTANCE_FIXTURE</DefineConstants>
     </PropertyGroup>
     <PropertyGroup>
         <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
@@ -46,7 +47,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Content Include="Lang\*.json">
+        <Content Include="Lang\*.json" Condition="'$(TheSandboxProduct)' != 'true'">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </Content>
+        <Content Include="Lang\ru_RU.json;Lang\en_US.json" Condition="'$(TheSandboxProduct)' == 'true'">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </Content>
     </ItemGroup>
@@ -62,7 +66,7 @@
         <ProjectReference Include="..\Hi3Helper.Win32\Hi3Helper.Win32.csproj" />
     </ItemGroup>
 
-    <Target Name="PreBuild" BeforeTargets="PreBuildEvent">
+    <Target Name="PreBuild" BeforeTargets="PreBuildEvent" Condition="'$(TheSandboxProduct)' != 'true'">
         <ItemGroup>
             <Content Include="Lang\**" />
         </ItemGroup>

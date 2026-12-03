@@ -135,6 +135,7 @@
 
     <PropertyGroup Condition="'$(TheSandboxProduct)' == 'true'">
         <DefineConstants>$(DefineConstants);THESANDBOX_NO_FFMPEG</DefineConstants>
+        <DefineConstants Condition="'$(TheSandboxAcceptanceFixture)' == 'true'">$(DefineConstants);THESANDBOX_ACCEPTANCE_FIXTURE</DefineConstants>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(PublishAot)' != 'true'">

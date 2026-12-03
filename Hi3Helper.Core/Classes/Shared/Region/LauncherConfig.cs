@@ -507,7 +507,7 @@ namespace Hi3Helper.Shared.Region
             { "EnableMultipleInstance", false },
             { "DontAskUpdate", false },
             { "ThemeMode", IniValue.Create(AppThemeMode.Default) },
-            { "AppLanguage", "en-us" },
+            { "AppLanguage", LauncherProduct.DefaultLanguage },
             { "UseCustomBG", false },
             { "ShowEventsPanel", true },
             { "ShowSocialMediaPanel", true },
