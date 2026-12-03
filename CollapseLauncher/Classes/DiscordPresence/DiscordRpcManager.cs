@@ -55,9 +55,12 @@ public partial class DiscordRpcManager : IDisposable
 
     public bool IsEnabled
     {
-        get => LauncherConfig.GetAppConfigValue("EnableDiscordRPC");
+        get => !LauncherProduct.IsTheSandbox && LauncherConfig.GetAppConfigValue("EnableDiscordRPC");
         set
         {
+            if (LauncherProduct.IsTheSandbox)
+                return;
+
             bool isPreviouslyEnabled = LauncherConfig.GetAppConfigValue("EnableDiscordRPC");
             LauncherConfig.SetAndSaveConfigValue("EnableDiscordRPC", value);
 

@@ -201,6 +201,9 @@ internal static partial class MetadataHelper
 
     public static string GetCurrentTranslatedTitleRegion()
     {
+        if (LauncherProduct.IsTheSandbox)
+            return LauncherProduct.GameTitle;
+
         string curGameName   = CurrentGameTitleName;
         string curGameRegion = CurrentGameRegionName;
 

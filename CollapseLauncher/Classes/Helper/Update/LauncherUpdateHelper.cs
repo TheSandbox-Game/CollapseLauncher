@@ -48,6 +48,10 @@ namespace CollapseLauncher.Helper.Update
 
         internal static async Task<bool> IsUpdateAvailable(bool isForceCheckUpdate = false)
         {
+            // The product update feed is configured in the Velopack integration.
+            if (LauncherProduct.IsTheSandbox)
+                return false;
+
             string updateChannel = LauncherConfig.IsPreview ? "preview" : "stable";
 
             CDNURLProperty launcherUpdatePreferredCdn = FallbackCDNUtil.GetPreferredCDN();

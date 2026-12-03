@@ -3,6 +3,7 @@ using CollapseLauncher.Helper.Metadata;
 using CollapseLauncher.Pages;
 using CollapseLauncher.XAMLs.Theme.CustomControls;
 using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.SentryHelper;
 using Hi3Helper.Shared.ClassStruct;
 using Microsoft.UI.Xaml.Controls;
@@ -72,7 +73,7 @@ public partial class MainPage : Page
                 LoadKbShortcuts();
 
             int numIndex = 0;
-            if (KbShortcutList != null)
+            if (KbShortcutList != null && !LauncherProduct.IsTheSandbox)
             {
                 MetadataHelper.GetGameCounts(out int gameTitleCount, out int currentGameRegionCount);
 
@@ -142,6 +143,13 @@ public partial class MainPage : Page
                 { "ReloadRegion", RefreshPage_Invoked }
             };
 
+            if (LauncherProduct.IsTheSandbox)
+            {
+                actions.Remove("PluginManager");
+                actions.Remove("CacheFolder");
+                actions.Remove("CachesPage");
+            }
+
             foreach (KeyValuePair<string, KeybindAction> func in actions)
             {
                 if (KbShortcutList == null)
@@ -180,6 +188,12 @@ public partial class MainPage : Page
         switch (typeOfPageObj)
         {
             case Type asPageType when asPageType == typeof(HomePage):
+                if (LauncherProduct.IsTheSandbox)
+                {
+                    _ = TryNavigateFrom(typeof(HomePage), isForceLoad: true);
+                    return;
+                }
+
                 RestoreCurrentRegion();
                 ChangeRegionNoWarning(IsShowRegionChangeWarning ? ChangeRegionConfirmBtn : ChangeRegionConfirmBtnNoWarning, null);
                 return;

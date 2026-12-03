@@ -1,5 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup Condition="'$(TheSandboxProduct)' == 'true'">
+        <DefineConstants>$(DefineConstants);THESANDBOX_PRODUCT</DefineConstants>
+    </PropertyGroup>
     <PropertyGroup>
         <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
         <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>

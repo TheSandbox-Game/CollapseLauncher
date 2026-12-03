@@ -351,7 +351,7 @@ namespace Hi3Helper.Shared.Region
         public static readonly string AppAssetsFolder    = Path.Combine(AppExecutableDir, "Assets");
 #pragma warning restore CS8604 // Possible null reference argument.
         public static readonly string AppLangFolder      = Path.Combine(AppExecutableDir, "Lang");
-        public static readonly string AppDataFolder      = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow", "CollapseLauncher");
+        public static readonly string AppDataFolder      = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow", LauncherProduct.ProfileName);
         public static readonly string AppConfigFile      = Path.Combine(AppDataFolder, "config.ini");
         public static readonly string AppNotifIgnoreFile = Path.Combine(AppDataFolder, "ignore_notif_ids.json");
 
@@ -503,7 +503,7 @@ namespace Hi3Helper.Shared.Region
         #else
             { "EnableConsole", false },
         #endif
-            { "SendRemoteCrashData", true },
+            { "SendRemoteCrashData", !LauncherProduct.IsTheSandbox },
             { "EnableMultipleInstance", false },
             { "DontAskUpdate", false },
             { "ThemeMode", IniValue.Create(AppThemeMode.Default) },
@@ -513,7 +513,7 @@ namespace Hi3Helper.Shared.Region
             { "ShowSocialMediaPanel", true },
             { "ShowGamePlaytime", true },
             { "CustomBGPath", "" },
-            { "GameCategory", "Honkai Impact 3rd" },
+            { "GameCategory", LauncherProduct.IsTheSandbox ? LauncherProduct.GameTitle : "Honkai Impact 3rd" },
             { "WindowSizeProfile", IniValue.Create(WindowSizeProfile.Normal) },
             { "CurrentCDN", 0 },
             { "ShowRegionChangeWarning", false },

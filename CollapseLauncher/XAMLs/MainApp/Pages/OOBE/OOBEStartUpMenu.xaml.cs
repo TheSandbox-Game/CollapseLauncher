@@ -32,6 +32,7 @@ using Windows.UI.Text;
 using static CollapseLauncher.InnerLauncherConfig;
 using static CollapseLauncher.WindowSize.WindowSize;
 using static Hi3Helper.Log.Logger;
+using Hi3Helper.Shared.Region;
 using static Hi3Helper.Shared.Region.LauncherConfig;
 // ReSharper disable RedundantExtendsListEntry
 // ReSharper disable CollectionNeverQueried.Local
@@ -61,6 +62,8 @@ namespace CollapseLauncher.Pages.OOBE
             InitializeComponent();
             WindowUtility.EnableWindowNonClientArea();
             SaveInitialLogoAndTitleTextPos();
+            if (LauncherProduct.IsTheSandbox)
+                SettingsCardItemPreferredCDN.Visibility = Visibility.Collapsed;
 
             WindowUtility.SetWindowBackdrop(WindowBackdropKind.Mica);
             CustomizationContainer.EnableImplicitAnimation(true);
@@ -242,8 +245,8 @@ namespace CollapseLauncher.Pages.OOBE
             // Run intro sequence
             RunIntroSequence();
 
-            // Check for the recommended CDN Latency
-            GetRecommendedCDN();
+            if (!LauncherProduct.IsTheSandbox)
+                GetRecommendedCDN();
 
             // Set the initial text container size
             InitializeTextContainerSize(null, false);
@@ -255,6 +258,9 @@ namespace CollapseLauncher.Pages.OOBE
 
         private async void GetRecommendedCDN()
         {
+            if (LauncherProduct.IsTheSandbox)
+                return;
+
             // Initialize the token source
             _checkRecommendedCDNToken = new CancellationTokenSourceWrapper();
 
@@ -699,6 +705,15 @@ namespace CollapseLauncher.Pages.OOBE
 
         private async void PrepareMetadataAndApplySettings()
         {
+            if (LauncherProduct.IsTheSandbox)
+            {
+                MetadataHelper.SaveGame(LauncherProduct.GameTitle, LauncherProduct.GameRegion);
+                OOBEBackgroundManager.Pause(false);
+                (WindowUtility.CurrentWindow as MainWindow)?.RootFrame.Navigate(typeof(MainPage));
+                WindowUtility.SetWindowBackdrop(WindowBackdropKind.None);
+                return;
+            }
+
             try
             {
                 LoadingMessageHelper.SetMessage(Locale.Current.Lang?._StartupPage?.Pg1LoadingTitle1,

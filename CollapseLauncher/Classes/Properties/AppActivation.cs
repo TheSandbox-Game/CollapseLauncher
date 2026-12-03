@@ -1,5 +1,6 @@
 ﻿using CollapseLauncher.Helper.Update;
 using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using Microsoft.Win32;
 using Microsoft.Windows.AppLifecycle;
 using System;
@@ -22,31 +23,34 @@ namespace CollapseLauncher
         {
             AppInstance.GetCurrent().Activated += App_Activated;
 
-            const string protocolName = "collapse";
-            RegistryKey  reg          = Registry.ClassesRoot.OpenSubKey(protocolName + @"\shell\open\command", true);
+            const string protocolName = LauncherProduct.ProtocolName;
+            using RegistryKey userClasses = LauncherProduct.IsTheSandbox
+                ? Registry.CurrentUser.CreateSubKey(@"Software\Classes", true)
+                : null;
+            RegistryKey classesRoot = LauncherProduct.IsTheSandbox
+                ? userClasses ?? throw new InvalidOperationException("The launcher protocol could not open the current-user registry.")
+                : Registry.ClassesRoot;
+            using RegistryKey reg = classesRoot.OpenSubKey(protocolName + @"\shell\open\command");
 
-            if (reg != null)
+            string launchCommand = LauncherProduct.IsTheSandbox
+                ? $"\"{AppExecutablePath}\" \"%1\""
+                : $"\"{AppExecutablePath}\" %1";
+            if (reg?.GetValue("") is string registeredCommand && registeredCommand == launchCommand)
             {
-                if ((string)reg.GetValue("") == $"\"{AppExecutablePath}\" %1")
-                {
-                    Logger.WriteLine("The protocol is already activated.");
-                    return;
-                }
+                Logger.WriteLine("The protocol is already activated.");
+                return;
             }
 
             Logger.WriteLine("Protocol does not exist or paths are different. Activating protocol...");
 
-            Registry.ClassesRoot.DeleteSubKeyTree(protocolName, false);
-
-            RegistryKey protocol = Registry.ClassesRoot.CreateSubKey(protocolName, true);
-
-            protocol.SetValue("", "CollapseLauncher protocol");
+            using RegistryKey protocol = classesRoot.CreateSubKey(protocolName, true);
+            protocol.SetValue("", LauncherProduct.DisplayName + " protocol");
             protocol.SetValue("URL Protocol", "");
             protocol.SetValue("Version", LauncherUpdateHelper.LauncherCurrentVersionString);
 
-            RegistryKey command = protocol.CreateSubKey(@"shell\open\command", true);
+            using RegistryKey command = protocol.CreateSubKey(@"shell\open\command", true);
 
-            command.SetValue("", $"\"{AppExecutablePath}\" %1");
+            command.SetValue("", launchCommand);
         }
 
         private static void App_Activated(object sender, AppActivationArguments e)
@@ -78,7 +82,8 @@ namespace CollapseLauncher
         public static bool DecideRedirection()
         {
             AppActivationArguments args = AppInstance.GetCurrent().GetActivatedEventArgs();
-            AppInstance keyInstance = AppInstance.FindOrRegisterForKey(m_appMode.ToString());
+            string key = LauncherProduct.IsTheSandbox ? $"{LauncherProduct.AppIdentity}.{m_appMode}" : m_appMode.ToString();
+            AppInstance keyInstance = AppInstance.FindOrRegisterForKey(key);
 
             if (keyInstance.IsCurrent || IsMultipleInstanceEnabled)
             {

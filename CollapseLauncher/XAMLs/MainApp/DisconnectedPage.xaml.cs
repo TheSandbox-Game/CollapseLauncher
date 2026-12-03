@@ -2,6 +2,7 @@ using CollapseLauncher.Dialogs;
 using CollapseLauncher.Helper;
 using CollapseLauncher.Helper.Metadata;
 using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -25,7 +26,10 @@ namespace CollapseLauncher
                 InitializeComponent();
                 WindowUtility.SetWindowBackdrop(WindowBackdropKind.Mica);
                 OverlayFrame.Navigate(typeof(Pages.NullPage));
-                InitializeRegionComboBox();
+                if (LauncherProduct.IsTheSandbox)
+                    ComboBoxGameGrid.Visibility = Visibility.Collapsed;
+                else
+                    InitializeRegionComboBox();
             }
             catch (Exception ex)
             {

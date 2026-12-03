@@ -15,6 +15,9 @@ internal static partial class PluginImporter
 {
     public static async Task<PluginInfo> AutoGetImportFromPath(string filePath, CancellationToken token)
     {
+        if (LauncherProduct.IsTheSandbox)
+            throw new NotSupportedException("TheSandbox Launcher only loads its bundled game component.");
+
         bool isFromZipPackage = filePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
         bool isFromManifest = Path.GetFileName(filePath)
                                   .StartsWith(PluginManager.ManifestPrefix,

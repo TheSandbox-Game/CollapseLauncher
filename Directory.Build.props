@@ -8,4 +8,7 @@
         <EnabledXamlOptionalChanges>,</EnabledXamlOptionalChanges>
         <DisabledXamlOptionalChanges>,</DisabledXamlOptionalChanges>
     </PropertyGroup>
+    <PropertyGroup>
+        <TheSandboxProduct Condition="'$(TheSandboxProduct)' == ''">true</TheSandboxProduct>
+    </PropertyGroup>
 </Project>

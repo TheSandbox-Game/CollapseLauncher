@@ -7,6 +7,7 @@ using CollapseLauncher.Pages;
 using CollapseLauncher.Plugins;
 using CommunityToolkit.WinUI;
 using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -194,7 +195,8 @@ public partial class MainPage : Page
             }
 
             NavigationViewItemsContext.RepairPage.Item.Visibility = presetConfig.IsRepairEnabled ? Visibility.Visible : Visibility.Collapsed;
-            NavigationViewItemsContext.CachePage.Item.Visibility = presetConfig.IsCacheUpdateEnabled ? Visibility.Visible : Visibility.Collapsed;
+            NavigationViewItemsContext.CachePage.Item.Visibility = !LauncherProduct.IsTheSandbox && presetConfig.IsCacheUpdateEnabled
+                ? Visibility.Visible : Visibility.Collapsed;
 
             Type? gspPageType = presetConfig.GameType switch
             {
@@ -361,7 +363,8 @@ public partial class MainPage : Page
 
     public async Task<bool> TryNavigateFrom(NavigationViewItemBase? navigationItem, NavigationTransitionInfo? transitionInfo = null, bool isForceLoad = false)
     {
-        if (navigationItem?.Tag is not { } pageInvokeObj)
+        if (navigationItem?.Tag is not { } pageInvokeObj ||
+            LauncherProduct.IsTheSandbox && navigationItem.Visibility != Visibility.Visible)
         {
             return false;
         }

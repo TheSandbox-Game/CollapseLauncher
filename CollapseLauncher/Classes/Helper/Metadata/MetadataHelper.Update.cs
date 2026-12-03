@@ -1,4 +1,5 @@
 ﻿using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +16,9 @@ internal static partial class MetadataHelper
 {
     public static async Task<Dictionary<string, Stamp>> CheckMetadataUpdateAsync()
     {
+        if (LauncherProduct.IsTheSandbox)
+            return [];
+
         if (Interlocked.Exchange(ref _lockIsUpdateInstanceRunning, true))
         {
             return [];
@@ -50,6 +54,9 @@ internal static partial class MetadataHelper
 
     public static void ApplyMetadataUpdate(Dictionary<string, Stamp> diffDict)
     {
+        if (LauncherProduct.IsTheSandbox)
+            return;
+
         // Apply update by removing all outdated files first, then the new ones will be loaded while re-initialized.
         Util.RemoveFile(LauncherMetadataStampStamp);
         foreach (Stamp stamp in diffDict.Values)

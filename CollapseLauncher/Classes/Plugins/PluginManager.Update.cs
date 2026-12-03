@@ -2,6 +2,7 @@
 using CollapseLauncher.Pages;
 using Hi3Helper.Log;
 using Hi3Helper.Plugin.Core.Update;
+using Hi3Helper.Shared.Region;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +16,9 @@ internal static partial class PluginManager
 {
     internal static async Task<(List<(string, PluginManifest)>, bool)> StartUpdateBackgroundRoutine(bool isForUpdateCheckOnly = false)
     {
+        if (LauncherProduct.IsTheSandbox)
+            return ([], false);
+
         return await PluginManagerPage.Context.StartBackgroundUpdateTask();
     }
 

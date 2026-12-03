@@ -627,7 +627,8 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Margin="0,16,0,8"
+                            <TextBlock x:Name="DiscordSettingsTitle"
+                                       Margin="0,16,0,8"
                                        Style="{ThemeResource SubtitleTextBlockStyle}"
                                        Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.DiscordRPC, Mode=OneWay}" />
                             <ToggleSwitch x:Name="ToggleDiscordRPC"
@@ -1140,7 +1141,13 @@
                                             <TextBlock HorizontalAlignment="Left"
                                                        VerticalAlignment="Center"
                                                        FontWeight="SemiBold"
-                                                       Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.NetworkSettings_Dns_ValidateAndSaveSettingsButton, Mode=OneWay}" />
+                                                       Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.NetworkSettings_Dns_ValidateAndSaveSettingsButton, Mode=OneWay}"
+                                                       Visibility="{x:Bind UpstreamSettingsVisibility}" />
+                                            <TextBlock HorizontalAlignment="Left"
+                                                       VerticalAlignment="Center"
+                                                       FontWeight="SemiBold"
+                                                       Text="{x:Bind helper:Locale.Current.Lang._GameSettingsPage.ApplyBtn, Mode=OneWay}"
+                                                       Visibility="{x:Bind TheSandboxSettingsVisibility}" />
                                             <FontIcon Grid.Column="1"
                                                       HorizontalAlignment="Right"
                                                       VerticalAlignment="Center"
@@ -1336,6 +1343,7 @@
                                                  PasswordRevealMode="Peek"
                                                  PlaceholderText="{x:Bind helper:Locale.Current.Lang._SettingsPage.NetworkSettings_Proxy_PasswordPlaceholder, Mode=OneWay}" />
                                     <Button x:Name="ProxyConnectivityTestButton"
+                                            x:Load="{x:Bind ShowUpstreamNetworkTest}"
                                             Grid.Row="1"
                                             Grid.Column="0"
                                             Grid.ColumnSpan="2"
@@ -1711,11 +1719,13 @@
                                     </Grid>
                                 </ToggleSwitch>
                             </StackPanel>
-                            <TextBlock Margin="0,0,0,8"
+                            <TextBlock x:Name="AppCDNRepositoryTitle"
+                                       Margin="0,0,0,8"
                                        FontSize="16"
                                        Style="{ThemeResource SubtitleTextBlockStyle}"
                                        Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.AppCDNRepository, Mode=OneWay}" />
-                            <StackPanel Margin="0,0,0,16"
+                            <StackPanel x:Name="AppCDNRepositoryPanel"
+                                        Margin="0,0,0,16"
                                         DataContext="{x:Bind CdnSelectionContext, Mode=OneWay}">
                                 <RadioButtons x:Name="AppCDNSelection"
                                               ItemsSource="{Binding CDNList, Mode=OneWay}"
@@ -2247,32 +2257,34 @@
                                               OnContent="{x:Bind helper:Locale.Current.Lang._Misc.Enabled, Mode=OneWay}"
                                               ToolTipService.ToolTip="" />
                             </Grid>
-                            <ToggleSwitch Margin="0,4"
-                                          Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionWarning_Toggle, Mode=OneWay}"
-                                          IsOn="{x:Bind IsShowRegionChangeWarning, Mode=TwoWay}"
-                                          OffContent="{x:Bind helper:Locale.Current.Lang._Misc.Disabled, Mode=OneWay}"
-                                          OnContent="{x:Bind helper:Locale.Current.Lang._Misc.Enabled, Mode=OneWay}" />
-                            <TextBlock x:Name="ChangeRegionToggleWarning"
-                                       Margin="0,0,0,8"
-                                       FontWeight="Bold"
-                                       Foreground="{ThemeResource AccentColor}"
-                                       Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionWarning_Warning, Mode=OneWay}"
-                                       TextWrapping="Wrap"
-                                       Visibility="Collapsed" />
-                            <StackPanel x:Name="PanelChangeRegionInstant">
-                                <ToggleSwitch x:Name="ToggleChangeRegionInstant"
-                                              Margin="0,4"
-                                              Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionInstant_Toggle, Mode=OneWay}"
-                                              IsOn="{x:Bind IsInstantRegionChange, Mode=TwoWay}"
+                            <StackPanel Visibility="{x:Bind UpstreamSettingsVisibility}">
+                                <ToggleSwitch Margin="0,4"
+                                              Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionWarning_Toggle, Mode=OneWay}"
+                                              IsOn="{x:Bind IsShowRegionChangeWarning, Mode=TwoWay}"
                                               OffContent="{x:Bind helper:Locale.Current.Lang._Misc.Disabled, Mode=OneWay}"
                                               OnContent="{x:Bind helper:Locale.Current.Lang._Misc.Enabled, Mode=OneWay}" />
-                                <TextBlock x:Name="InstantRegionToggleWarning"
+                                <TextBlock x:Name="ChangeRegionToggleWarning"
                                            Margin="0,0,0,8"
                                            FontWeight="Bold"
                                            Foreground="{ThemeResource AccentColor}"
                                            Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionWarning_Warning, Mode=OneWay}"
                                            TextWrapping="Wrap"
                                            Visibility="Collapsed" />
+                                <StackPanel x:Name="PanelChangeRegionInstant">
+                                    <ToggleSwitch x:Name="ToggleChangeRegionInstant"
+                                                  Margin="0,4"
+                                                  Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionInstant_Toggle, Mode=OneWay}"
+                                                  IsOn="{x:Bind IsInstantRegionChange, Mode=TwoWay}"
+                                                  OffContent="{x:Bind helper:Locale.Current.Lang._Misc.Disabled, Mode=OneWay}"
+                                                  OnContent="{x:Bind helper:Locale.Current.Lang._Misc.Enabled, Mode=OneWay}" />
+                                    <TextBlock x:Name="InstantRegionToggleWarning"
+                                               Margin="0,0,0,8"
+                                               FontWeight="Bold"
+                                               Foreground="{ThemeResource AccentColor}"
+                                               Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.ChangeRegionWarning_Warning, Mode=OneWay}"
+                                               TextWrapping="Wrap"
+                                               Visibility="Collapsed" />
+                                </StackPanel>
                             </StackPanel>
                             <ToggleSwitch Margin="0,4"
                                           Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.UseExternalBrowser, Mode=OneWay}"

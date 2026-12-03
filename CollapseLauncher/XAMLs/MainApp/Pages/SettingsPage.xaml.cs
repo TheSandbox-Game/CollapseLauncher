@@ -399,6 +399,27 @@ namespace CollapseLauncher.Pages
 #if !ENABLEUSERFEEDBACK
             ShareYourFeedbackButton.Visibility = Visibility.Collapsed;
 #endif
+            if (LauncherProduct.IsTheSandbox)
+            {
+                DiscordSettingsTitle.Visibility = Visibility.Collapsed;
+                ToggleDiscordRPC.Visibility = Visibility.Collapsed;
+                ToggleDiscordGameStatus.Visibility = Visibility.Collapsed;
+                ToggleDiscordIdleStatus.Visibility = Visibility.Collapsed;
+                ToggleSendRemoteCrashData.Visibility = Visibility.Collapsed;
+                ShareYourFeedbackButton.Visibility = Visibility.Collapsed;
+                AppCDNRepositoryTitle.Visibility = Visibility.Collapsed;
+                AppCDNRepositoryPanel.Visibility = Visibility.Collapsed;
+                ButtonAppActionOpenPluginManager.Visibility = Visibility.Collapsed;
+                ButtonLinkWebsiteCollapse.Visibility = Visibility.Collapsed;
+                ButtonLinkDiscordCollapse.Visibility = Visibility.Collapsed;
+                ButtonLinkDiscordArmada.Visibility = Visibility.Collapsed;
+                ButtonLinkDiscordHi3.Visibility = Visibility.Collapsed;
+                CheckUpdateBtn.Visibility = Visibility.Collapsed;
+                ForceUpdateBtn.Visibility = Visibility.Collapsed;
+                ChangeReleaseBtn.Visibility = Visibility.Collapsed;
+                OpenChangelogBtn.Visibility = Visibility.Collapsed;
+            }
+
             InitializeSettingsSearch();
         }
 
@@ -1207,6 +1228,12 @@ namespace CollapseLauncher.Pages
             }
         }
 
+        private bool ShowUpstreamNetworkTest => !LauncherProduct.IsTheSandbox;
+
+        private Visibility UpstreamSettingsVisibility => LauncherProduct.IsTheSandbox ? Visibility.Collapsed : Visibility.Visible;
+
+        private Visibility TheSandboxSettingsVisibility => LauncherProduct.IsTheSandbox ? Visibility.Visible : Visibility.Collapsed;
+
         private string? HttpProxyUrl
         {
             get
@@ -1217,12 +1244,15 @@ namespace CollapseLauncher.Pages
             }
             set
             {
-                ValidateHttpProxyUrl(value);
-                SetAndSaveConfigValue("HttpProxyUrl", value);
+                bool isValid = ValidateHttpProxyUrl(value);
+                if (isValid || !LauncherProduct.IsTheSandbox)
+                {
+                    SetAndSaveConfigValue("HttpProxyUrl", value);
+                }
             }
         }
 
-        private void ValidateHttpProxyUrl(string? url)
+        private bool ValidateHttpProxyUrl(string? url)
         {
             if (!string.IsNullOrEmpty(url))
             {
@@ -1236,7 +1266,7 @@ namespace CollapseLauncher.Pages
                     ProxyHostnameTextbox.SetBackground(brush);
                     ProxyHostnameTextboxError.Visibility = Visibility.Visible;
                     ProxyHostnameTextboxError.Text = Locale.Current.Lang?._SettingsPage?.NetworkSettings_ProxyWarn_UrlInvalid;
-                    return;
+                    return false;
                 }
 
                 if (!(urlResult.Scheme.Equals("http")
@@ -1251,18 +1281,19 @@ namespace CollapseLauncher.Pages
                     ProxyHostnameTextbox.SetBackground(brush);
                     ProxyHostnameTextboxError.Visibility = Visibility.Visible;
                     ProxyHostnameTextboxError.Text = Locale.Current.Lang?._SettingsPage?.NetworkSettings_ProxyWarn_NotSupported;
-                    return;
+                    return false;
                 }
             }
 
             ProxyHostnameTextboxError.Visibility = Visibility.Collapsed;
             ProxyHostnameTextbox.SetForeground(CollapseUIExt.GetApplicationResource<SolidColorBrush>("TextControlForeground"));
             ProxyHostnameTextbox.SetBackground(CollapseUIExt.GetApplicationResource<Brush>("TextControlBackground"));
+            return true;
         }
 
         private async void ProxyConnectivityTestButton_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button button)
+            if (LauncherProduct.IsTheSandbox || sender is not Button button)
             {
                 return;
             }
@@ -1469,27 +1500,32 @@ namespace CollapseLauncher.Pages
                                                         $"The valid values are: {typesInList}");
                 }
 
-                const string testUrl = "https://gitlab.com/bagusnl/CollapseLauncher-ReleaseRepo/-/raw/main/LICENSE";
-
-                TimeSpan timeoutSpan = TimeSpan.FromSeconds(5);
-                using HttpClient httpClientWithCustomDns = new HttpClientBuilder()
-                                                          .UseLauncherConfig(skipDnsInit: true)
-                                                          .SetTimeout(timeoutSpan)
-                                                          .Create();
-
-                HttpClientBuilder.UseExternalDns(resultHosts, resultConnType);
-
-                using CancellationTokenSource tokenSource = new(timeoutSpan);
-                using HttpResponseMessage responseMessage =
-                    await
-                        httpClientWithCustomDns
-                           .GetAsync(testUrl, HttpCompletionOption.ResponseContentRead, tokenSource.Token);
-
-                if (!responseMessage.IsSuccessStatusCode)
+                if (LauncherProduct.IsTheSandbox)
                 {
-                    throw new
-                        HttpRequestException($"HttpClient returns a non-successful status code while testing the request to this URL: {testUrl} (Status: {responseMessage.StatusCode})",
-                                             null, responseMessage.StatusCode);
+                    HttpClientBuilder.UseExternalDns(resultHosts, resultConnType);
+                }
+                else
+                {
+                    const string testUrl = "https://gitlab.com/bagusnl/CollapseLauncher-ReleaseRepo/-/raw/main/LICENSE";
+
+                    TimeSpan timeoutSpan = TimeSpan.FromSeconds(5);
+                    using HttpClient httpClientWithCustomDns = new HttpClientBuilder()
+                                                              .UseLauncherConfig(skipDnsInit: true)
+                                                              .SetTimeout(timeoutSpan)
+                                                              .Create();
+
+                    HttpClientBuilder.UseExternalDns(resultHosts, resultConnType);
+
+                    using CancellationTokenSource tokenSource = new(timeoutSpan);
+                    using HttpResponseMessage responseMessage =
+                        await httpClientWithCustomDns.GetAsync(testUrl, HttpCompletionOption.ResponseContentRead, tokenSource.Token);
+
+                    if (!responseMessage.IsSuccessStatusCode)
+                    {
+                        throw new HttpRequestException(
+                            $"HttpClient returns a non-successful status code while testing the request to this URL: {testUrl} (Status: {responseMessage.StatusCode})",
+                            null, responseMessage.StatusCode);
+                    }
                 }
 
                 _dnsSettingsContext.SaveSettings();
@@ -2378,7 +2414,7 @@ namespace CollapseLauncher.Pages
 
         private async void OpenPluginManagerClick(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button asButton)
+            if (LauncherProduct.IsTheSandbox || sender is not Button asButton)
             {
                 return;
             }

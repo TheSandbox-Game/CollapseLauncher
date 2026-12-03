@@ -1,5 +1,7 @@
 ﻿using CollapseLauncher.Helper.Loading;
+using CollapseLauncher.Plugins;
 using Hi3Helper.EncTool;
+using Hi3Helper.Shared.Region;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -17,14 +19,21 @@ internal static partial class MetadataHelper
     {
         try
         {
-            Directory.CreateDirectory(LauncherMetadataDirectory);
-
             if (showLoadingMessage)
             {
                 LoadingMessageHelper.ShowLoadingFrame();
                 LoadingMessageHelper.SetMessage(Locale.Current.Lang?._MainPage?.Initializing, Locale.Current.Lang?._MainPage?.LoadingLauncherMetadata);
             }
 
+            if (LauncherProduct.IsTheSandbox)
+            {
+                ConfigGameDict.Clear();
+                StampGameDict.Clear();
+                await PluginManager.LoadBundledProductAsync(ConfigGameDict, StampGameDict);
+                return;
+            }
+
+            Directory.CreateDirectory(LauncherMetadataDirectory);
             await InitializeStampAsync();
             await InitializeAllConfigsAsync(showLoadingMessage);
         }

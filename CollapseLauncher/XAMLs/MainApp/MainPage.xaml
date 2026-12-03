@@ -457,7 +457,8 @@
                     <StackPanel.OpacityTransition>
                         <ScalarTransition />
                     </StackPanel.OpacityTransition>
-                    <TextBlock Margin="0,0,0,0"
+                    <TextBlock x:Name="GridBGIconProductName"
+                               Margin="0,0,0,0"
                                HorizontalAlignment="Left"
                                FontSize="10"
                                FontWeight="Medium"

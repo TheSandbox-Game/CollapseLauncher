@@ -1,4 +1,5 @@
 ﻿using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
@@ -39,9 +40,10 @@ namespace CollapseLauncher
                 return;
             }
 
-            if (args[0].StartsWith("collapse://")) 
+            const string protocolPrefix = LauncherProduct.ProtocolName + "://";
+            if (args[0].StartsWith(protocolPrefix, StringComparison.OrdinalIgnoreCase))
             {
-                args[0] = args[0].Replace("collapse://", "");
+                args[0] = args[0][protocolPrefix.Length..];
 
                 if (args[0] == "/" || args[0] == "")
                 {
@@ -63,7 +65,7 @@ namespace CollapseLauncher
                 
                 args = args.Select(x => x.Trim('/')).Where(x => x != "").ToArray();
 
-                if (AllowedProtocolCommands.IndexOf(args[0]) == -1)
+                if (args.Length == 0 || !AllowedProtocolCommands.Contains(args[0], StringComparer.OrdinalIgnoreCase))
                 {
                     Logger.WriteLine("This command does not exist or cannot be activated using a protocol.", LogType.Error);
                     m_appMode = AppMode.Launcher;
@@ -118,8 +120,10 @@ namespace CollapseLauncher
             }
 
             AddPublicCommands();
-            _rootCommand.Description = "Collapse Launcher is a game client for all currently released miHoYo/Hoyoverse games.\n" +
-                                      "It supports installing games, repairing game files and much more!";
+            _rootCommand.Description = LauncherProduct.IsTheSandbox
+                ? "TheSandbox Launcher"
+                : "Collapse Launcher is a game client for all currently released miHoYo/Hoyoverse games.\n" +
+                  "It supports installing games, repairing game files and much more!";
             
             var result = _rootCommand.Parse(args);
             result.Invoke();

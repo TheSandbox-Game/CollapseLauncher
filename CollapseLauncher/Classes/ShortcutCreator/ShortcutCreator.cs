@@ -5,7 +5,9 @@ using CollapseLauncher.Helper.Loading;
 using CollapseLauncher.Helper.Metadata;
 using CollapseLauncher.Plugins;
 using Hi3Helper.Log;
+using Hi3Helper.Shared.Region;
 using Microsoft.Win32;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -69,10 +71,17 @@ namespace CollapseLauncher.ShortcutUtils
         {
             string translatedGameTitle = MetadataHelper.GetTranslatedTitle(preset.GameName);
             string translatedGameRegion = MetadataHelper.GetTranslatedRegion(preset.ZoneName);
-            string shortcutName = $"{translatedGameTitle} ({translatedGameRegion}) - Collapse Launcher.url".Replace(":", "");
-            string url = $"collapse://open -g \"{preset.GameName}\" -r \"{preset.ZoneName}\"";
+            string shortcutName = $"{translatedGameTitle} ({translatedGameRegion}) - {LauncherProduct.DisplayName}.url".Replace(":", "");
+            string command = $"open -g \"{preset.GameName}\" -r \"{preset.ZoneName}\"";
 
-            if (play) url += " -p";
+            if (play) command += " -p";
+
+            if (LauncherProduct.IsTheSandbox)
+            {
+                command = Uri.EscapeDataString(command);
+            }
+
+            string url = $"{LauncherProduct.ProtocolName}://{command}";
 
             string icon = GetIconPath(preset);
 

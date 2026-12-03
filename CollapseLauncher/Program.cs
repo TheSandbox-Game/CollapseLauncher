@@ -11,6 +11,7 @@ using Hi3Helper.Http.Legacy;
 using Hi3Helper.Log;
 using Hi3Helper.MagicScaler.LibheifCL;
 using Hi3Helper.SentryHelper;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.Shared.ClassStruct;
 using Hi3Helper.Win32.ManagedTools;
 using Hi3Helper.Win32.Native.LibraryImport;
@@ -54,7 +55,7 @@ namespace CollapseLauncher
     public static class MainEntryPoint
     {
         // Decide AUMID string
-        public const   string AppAumid = "Collapse";
+        public const   string AppAumid = LauncherProduct.AppIdentity;
         public static  int    InstanceCount      { get; private set; }
         private static App?   CurrentAppInstance { get; set; }
 
@@ -67,7 +68,7 @@ namespace CollapseLauncher
                 args = KillParentPidIfRestartRequested(args);
                 AppCurrentArgument = [.. args];
 #if PREVIEW
-                IsPreview = true;
+                IsPreview = !LauncherProduct.IsTheSandbox;
 #endif
 
                 // Initialize Application Configs and apply default settings.
@@ -96,7 +97,7 @@ namespace CollapseLauncher
                 }
 
                 // Log Application Info
-                Logger.WriteLine(string.Format("Running Collapse Launcher [{0}], [{3}], under {1}, as {2}",
+                Logger.WriteLine(string.Format(LauncherProduct.DisplayName + " [{0}], [{3}], under {1}, as {2}",
                                            LauncherUpdateHelper.LauncherCurrentVersionString,
                                            GetVersionString(),
                                        #if DEBUG
@@ -229,6 +230,11 @@ namespace CollapseLauncher
 
         private static bool IsRunMainApp()
         {
+            if (LauncherProduct.IsTheSandbox &&
+                m_appMode is AppMode.Hi3CacheUpdater or AppMode.Updater or AppMode.ElevateUpdater or
+                    AppMode.InvokerMigrate or AppMode.InvokerMoveSteam or AppMode.InvokerTakeOwnership)
+                return false;
+
             switch (m_appMode)
             {
                 case AppMode.ElevateUpdater:
@@ -477,11 +483,14 @@ namespace CollapseLauncher
             ShowAdditionalInfoIfComExceptionNotInstalled(ex);
 
             Console.Error.WriteLine();
-            Console.Error.WriteLine("Activity: Checking for possible fallback/recovery update...");
             Console.Error.WriteLine("Press any key to exit or Press 'R' to restart the main thread app...");
 
             using CancellationTokenSource tokenSource = new();
-            _ = RunCheckForPossibleRecoveryOrFallbackUpdate(tokenSource.Token);
+            if (!LauncherProduct.IsTheSandbox)
+            {
+                Console.Error.WriteLine("Activity: Checking for possible fallback/recovery update...");
+                _ = RunCheckForPossibleRecoveryOrFallbackUpdate(tokenSource.Token);
+            }
 
             if (ConsoleKey.R == Console.ReadKey().Key)
             {

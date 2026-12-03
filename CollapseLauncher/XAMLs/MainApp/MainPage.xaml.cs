@@ -4,6 +4,7 @@ using CollapseLauncher.GameManagement.ImageBackground;
 using CollapseLauncher.Helper;
 using CollapseLauncher.Helper.Animation;
 using CollapseLauncher.Helper.Image;
+using CollapseLauncher.Helper.Loading;
 using CollapseLauncher.Helper.Metadata;
 using CollapseLauncher.Helper.Update;
 using CollapseLauncher.Pages;
@@ -13,6 +14,7 @@ using CollapseLauncher.XAMLs.Theme.CustomControls;
 using Hi3Helper.Log;
 using Hi3Helper.Plugin.Core.Update;
 using Hi3Helper.SentryHelper;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.Shared.ClassStruct;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -138,10 +140,16 @@ namespace CollapseLauncher
             try
             {
                 NavigationViewItemsContext ??= NavigationViewItemsContext.Create(NavigationViewControl);
-                await ShowFFmpegInstallationDialog();
+                if (!LauncherProduct.IsTheSandbox)
+                    await ShowFFmpegInstallationDialog();
 
                 SubscribeEvents();
-                if (!IsShowRegionChangeWarning && IsInstantRegionChange)
+                if (LauncherProduct.IsTheSandbox)
+                {
+                    GridBGRegionGrid.Visibility = Visibility.Collapsed;
+                    GridBGIconProductName.Text = LauncherProduct.GameTitle;
+                }
+                else if (!IsShowRegionChangeWarning && IsInstantRegionChange)
                 {
                     ChangeGameBtnGrid.Visibility = Visibility.Collapsed;
                     ChangeGameBtnGridShadow.Visibility = Visibility.Collapsed;
@@ -154,7 +162,7 @@ namespace CollapseLauncher
                     ChangeRegionConfirmBtnNoWarning.Visibility = !IsShowRegionChangeWarning ? Visibility.Visible : Visibility.Collapsed;
                 }
                 
-                if (!await CheckForAdminAccess(this))
+                if (!LauncherProduct.IsTheSandbox && !await CheckForAdminAccess(this))
                 {
                     if (WindowUtility.CurrentWindow is MainWindow mainWindow)
                         _ = mainWindow.CloseApp();
@@ -194,7 +202,15 @@ namespace CollapseLauncher
             bool isCacheUpdaterMode = InnerLauncherConfig.m_appMode == InnerLauncherConfig.AppMode.Hi3CacheUpdater;
             await MetadataHelper.InitializeAsync(!isCacheUpdaterMode);
 
-            if (!isCacheUpdaterMode) SetActivatedRegion();
+            if (LauncherProduct.IsTheSandbox &&
+                !MetadataHelper.TryGetGameConfig(LauncherProduct.GameTitle, LauncherProduct.GameRegion, out _))
+            {
+                LoadingMessageHelper.HideLoadingFrame();
+                ShowProductUnavailable();
+                return;
+            }
+
+            if (!isCacheUpdaterMode && !LauncherProduct.IsTheSandbox) SetActivatedRegion();
 
             // Lock ChangeBtn for first start
             _lockRegionChangeBtn = true;
@@ -210,7 +226,7 @@ namespace CollapseLauncher
             {
                 MainFrameChanger.ChangeMainFrame(page, true);
                 bool isEnableDiscord = GetAppConfigValue("EnableDiscordRPC");
-                if (isEnableDiscord)
+                if (!LauncherProduct.IsTheSandbox && isEnableDiscord)
                 {
                     InnerLauncherConfig.AppDiscordPresence.SetPresence(presetConfig);
                 }
@@ -225,6 +241,23 @@ namespace CollapseLauncher
             _ = RunBackgroundCheck();
         }
         #endregion
+
+        private void ShowProductUnavailable()
+        {
+            if (NavigationViewItemsContext is { } navigation)
+            {
+                navigation.HomePage.Item.Tag = typeof(ProductUnavailablePage);
+                navigation.RepairPage.Item.Visibility = Visibility.Collapsed;
+                navigation.CachePage.Item.Visibility = Visibility.Collapsed;
+                navigation.GameSettingsPage.Item.Visibility = Visibility.Collapsed;
+                navigation.FileCleanupPage.Item.Visibility = Visibility.Collapsed;
+            }
+
+            foreach (NavigationViewItemHeader header in NavigationViewControl.MenuItems.OfType<NavigationViewItemHeader>())
+                header.Visibility = Visibility.Collapsed;
+
+            LauncherFrame.Navigate(typeof(ProductUnavailablePage));
+        }
 
         #region Invokers
 
@@ -437,6 +470,9 @@ namespace CollapseLauncher
         {
             try
             {
+                if (LauncherProduct.IsTheSandbox)
+                    return;
+
                 // Fetch the Notification Feed in CollapseLauncher-Repo
                 await FetchNotificationFeed();
 
@@ -483,6 +519,13 @@ namespace CollapseLauncher
         #region Game Selector Method
         private (PresetConfig, string, string) LoadSavedGameSelection()
         {
+            if (LauncherProduct.IsTheSandbox)
+            {
+                const string title = LauncherProduct.GameTitle;
+                const string region = LauncherProduct.GameRegion;
+                return (MetadataHelper.GetAndSetCurrentConfig(title, region), title, region);
+            }
+
             string savedLastGameTitle  = MetadataHelper.GetLastSavedGameTitleOrDefault();
             string savedLastGameRegion = MetadataHelper.GetLastSavedGameRegionOrDefault(savedLastGameTitle);
 
@@ -775,7 +818,7 @@ namespace CollapseLauncher
             ToggleTitleIcon(true);
         }
 
-        private void GridBG_Icon_Click(object sender, RoutedEventArgs e) => TryNavigateFrom(typeof(HomePage));
+        private void GridBG_Icon_Click(object sender, RoutedEventArgs e) => TryNavigateFrom(NavigationViewItemsContext?.HomePage.Item);
         #endregion
 
         #region AppActivation
@@ -828,7 +871,7 @@ namespace CollapseLauncher
             {
                 if (!IsLoadRegionComplete || KeyboardShortcuts.CannotUseKbShortcuts) return;
 
-                bool sameRegion = SetActivatedRegion();
+                bool sameRegion = LauncherProduct.IsTheSandbox || SetActivatedRegion();
 
                 _disableInstantRegionChange = true;
                 _lockRegionChangeBtn        = true;

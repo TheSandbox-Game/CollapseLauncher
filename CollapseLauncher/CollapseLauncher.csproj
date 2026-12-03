@@ -51,6 +51,14 @@
         <UseTemplatedCode>true</UseTemplatedCode>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(TheSandboxProduct)' == 'true'">
+        <ApplicationManifest>app.thesandbox.manifest</ApplicationManifest>
+        <ProductName>TheSandbox Launcher</ProductName>
+        <Product>TheSandbox Launcher</Product>
+        <Description>TheSandbox Launcher</Description>
+        <AssemblyTitle>TheSandbox Launcher</AssemblyTitle>
+    </PropertyGroup>
+
     <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
         <!-- .NET 11 feature - Runtime Async -->
         <Features>runtime-async=on</Features>

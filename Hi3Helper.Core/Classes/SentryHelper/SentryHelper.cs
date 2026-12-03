@@ -95,6 +95,9 @@ namespace Hi3Helper.SentryHelper
         {
             get
             {
+                if (LauncherProduct.IsTheSandbox)
+                    return false;
+
                 if (!IsDisableEnvVarDetected)
                 {
                     return LauncherConfig.GetAppConfigValue("SendRemoteCrashData");
@@ -106,7 +109,7 @@ namespace Hi3Helper.SentryHelper
             }
             set
             {
-                if (value == _isEnabled) return;
+                if (LauncherProduct.IsTheSandbox || value == _isEnabled) return;
 
                 if (value)
                 {
@@ -137,6 +140,9 @@ namespace Hi3Helper.SentryHelper
 
         public static void InitializeSentrySdk()
         {
+            if (LauncherProduct.IsTheSandbox)
+                return;
+
             _sentryInstance ??=
                 SentrySdk.Init(o =>
                                {

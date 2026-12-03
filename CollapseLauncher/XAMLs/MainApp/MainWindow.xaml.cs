@@ -174,7 +174,7 @@ namespace CollapseLauncher
             // Initialize Window Handlers and register to Window Utility
             this.RegisterWindow();
 
-            string title = "Collapse";
+            string title = LauncherProduct.IsTheSandbox ? LauncherProduct.DisplayName : LauncherProduct.AppIdentity;
             if (IsPreview)
                 title += " Preview";
 #if DEBUG
