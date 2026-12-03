@@ -3,12 +3,13 @@ using TheSandbox.Plugin.Distribution;
 
 namespace TheSandbox.Plugin.Installation;
 
-internal enum InstallationAction { UseLocal, DownloadFull, UsePatch }
+internal enum InstallationAction { UseLocal, DownloadFull, UsePatch, PreserveConfiguration }
 
 internal sealed record PlannedInstallationFile(ManifestFile File, InstallationAction Action,
     string? SourcePath = null, ManifestPatch? Patch = null)
 {
-    internal bool KeepInPlace => Action == InstallationAction.UseLocal && File.Path == SourcePath;
+    internal bool KeepInPlace => Action == InstallationAction.PreserveConfiguration ||
+        Action == InstallationAction.UseLocal && File.Path == SourcePath;
 }
 
 internal sealed record InstallationPlan(string RootPath, VerifiedDistributionRelease Release,
@@ -58,11 +59,13 @@ internal static class InstallationPlanner
             actions.Add(action);
             if (!action.KeepInPlace)
                 stagedBytes = checked(stagedBytes + file.Size);
-            if (action.Action != InstallationAction.UseLocal && downloads.Add((action.Action, action.Patch?.PatchHash ?? file.Sha256)))
+            if (action.Action is (InstallationAction.DownloadFull or InstallationAction.UsePatch) &&
+                downloads.Add((action.Action, action.Patch?.PatchHash ?? file.Sha256)))
                 downloadBytes = checked(downloadBytes + (action.Patch?.PatchSize ?? file.Size));
         }
 
-        var obsolete = earlier.Values.Where(entry => !paths.ContainsKey(entry.File.Path)).ToArray();
+        var obsolete = earlier.Values.Where(entry => !paths.ContainsKey(entry.File.Path) &&
+            !ManagedInstallation.IsClientConfiguration(entry.File.Path)).ToArray();
         return new InstallationPlan(target.RootPath, release, actions.AsReadOnly(), Array.AsReadOnly(obsolete),
             downloadBytes, stagedBytes);
     }
@@ -71,6 +74,8 @@ internal static class InstallationPlanner
         Dictionary<string, ManagedFileVerification> earlier, Dictionary<(string Hash, long Size), string> sources,
         Dictionary<string, (ManifestPatch Patch, string Source)> patches)
     {
+        if (check.State == ManagedFileState.PreservedConfiguration && ManagedInstallation.IsClientConfiguration(file.Path))
+            return new PlannedInstallationFile(file, InstallationAction.PreserveConfiguration);
         if (check.State == ManagedFileState.Verified && check.LocalSize == file.Size && check.LocalSha256 == file.Sha256)
         {
             string original = earlier.TryGetValue(file.Path, out var previous) && previous.LocalSha256 == file.Sha256

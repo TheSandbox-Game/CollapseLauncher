@@ -85,6 +85,46 @@ public sealed class ReleaseCommitAuthorizationTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StarterConfigurationOnlyFillsAnAbsentFileAndIsNeverUninstalled(bool hasConfiguration)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var root = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero));
+        using var server = new MetadataFixture(root, signer, clock.GetUtcNow(), includeConfiguration: true);
+        using var transport = new DistributionHttpTransport(new Uri("https://127.0.0.1/"), null, server);
+        string directory = Path.Combine(AppContext.BaseDirectory, "test-fixtures", Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(directory, "game");
+        string workspace = Path.Combine(directory, "workspace");
+        Directory.CreateDirectory(game);
+        try
+        {
+            string auth = Path.Combine(game, "auth.json");
+            if (hasConfiguration) await File.WriteAllTextAsync(auth, "player");
+            var client = new VerifiedDistributionClient(transport, root, Path.Combine(directory, "cache"), clock);
+            var release = await client.GetReleaseAsync(default);
+            var scan = await ManagedInstallation.VerifyAsync(game, release.Files, default);
+            var plan = InstallationPlanner.Create(release, scan);
+            Assert.Equal(hasConfiguration ? 4 : 11, plan.DownloadBytes);
+            var transaction = new InstallationTransaction(workspace);
+            var staged = await new InstallationStager(transport, workspace).StageAsync(plan, default);
+            await transaction.ApplyAsync(staged, default, client.AcquireCommitPermitAsync);
+            var result = await ManagedInstallation.VerifyAsync(game, release.Files, default);
+            Assert.True(result.IsComplete);
+            Assert.Equal(ManagedFileState.PreservedConfiguration, Assert.Single(result.Files, f => f.File.Path == "auth.json").State);
+            var removed = await transaction.UninstallAsync(game, default);
+            Assert.Equal(1, removed.RemovedFiles);
+            Assert.Equal(hasConfiguration ? "player" : "default", await File.ReadAllTextAsync(auth));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private sealed class TestClock(DateTimeOffset now) : TimeProvider
     {
         internal DateTimeOffset Now { get; set; } = now;
@@ -98,7 +138,7 @@ public sealed class ReleaseCommitAuthorizationTests
         private readonly ReleaseTrustKey key;
         private readonly Dictionary<string, (byte[] Content, string Signature)> responses = new();
 
-        internal MetadataFixture(ECDsa root, ECDsa signer, DateTimeOffset start)
+        internal MetadataFixture(ECDsa root, ECDsa signer, DateTimeOffset start, bool includeConfiguration = false)
         {
             this.root = root;
             this.start = start;
@@ -108,8 +148,13 @@ public sealed class ReleaseCommitAuthorizationTests
             var identity = new ReleaseIdentity(id, "b14", 14, "0.1.0", DistributionProduct.WindowsX64,
                 DistributionProduct.Direct3D12, null, 55, DistributionProduct.ClientExecutable, start.AddMinutes(-1), "", null);
             string hash = Digest("file"u8);
-            var manifest = new FileManifest(FileManifest.CurrentSchemaVersion, DistributionProduct.GameId, identity,
-                [new(DistributionProduct.ClientExecutable, 4, hash, hash)]);
+            var entries = new List<ManifestFile> { new(DistributionProduct.ClientExecutable, 4, hash, hash) };
+            if (includeConfiguration)
+            {
+                string config = Digest("default"u8);
+                entries.Add(new("auth.json", 7, config, config));
+            }
+            var manifest = new FileManifest(FileManifest.CurrentSchemaVersion, DistributionProduct.GameId, identity, entries);
             var manifestBytes = DistributionJson.WriteFileManifest(manifest);
             var patches = new PatchManifest(PatchManifest.CurrentSchemaVersion, id, Digest(manifestBytes), []);
             var patchBytes = DistributionJson.WritePatchManifest(patches, manifest, patches.ManifestHash);
@@ -136,10 +181,11 @@ public sealed class ReleaseCommitAuthorizationTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string route = request.RequestUri!.AbsolutePath;
-            string objectId = Digest("file"u8);
-            if (route == "/distribution/v1/objects/" + objectId)
+            foreach (byte[] contents in new[] { "file"u8.ToArray(), "default"u8.ToArray() })
             {
-                var blob = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("file"u8.ToArray()) };
+                string objectId = Digest(contents);
+                if (route != "/distribution/v1/objects/" + objectId) continue;
+                var blob = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(contents) };
                 blob.Headers.ETag = new EntityTagHeaderValue("\"" + objectId + "\"");
                 return Task.FromResult(blob);
             }

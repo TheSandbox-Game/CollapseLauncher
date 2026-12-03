@@ -119,6 +119,12 @@ internal sealed class InstallationTransaction(string workspace,
         foreach (ManifestFile file in installed.Manifest.Files)
         {
             token.ThrowIfCancellationRequested();
+            if (ManagedInstallation.IsClientConfiguration(file.Path))
+            {
+                if (File.Exists(Path.Combine(state.Root, file.Path))) preserved++;
+                continue;
+            }
+
             var expected = InstallationFileIdentity.From(file);
             InstallationFileIdentity? local;
             try
@@ -200,13 +206,18 @@ internal sealed class InstallationTransaction(string workspace,
             token.ThrowIfCancellationRequested();
             var next = InstallationFileIdentity.From(file);
             string live = ManagedInstallationPath.ResolveFile(state.Root, file.Path);
+            if (ManagedInstallation.IsClientConfiguration(file.Path))
+            {
+                using var configuration = ManagedInstallationPath.OpenForVerification(live);
+                if (configuration != null) continue;
+            }
+
             if (prepared.ContainsKey(file.Path))
                 await RequireIdentityAsync(state.Staged(stageId, file.Path), next, token).ConfigureAwait(false);
 
             var current = await ObserveFileAsync(live, token).ConfigureAwait(false);
             if (current == next) continue;
-            if (current is not null && (!owned.TryGetValue(file.Path, out var former) ||
-                string.Equals(file.Path, "auth.json", StringComparison.OrdinalIgnoreCase) && current != InstallationFileIdentity.From(former)))
+            if (current is not null && (ManagedInstallation.IsClientConfiguration(file.Path) || !owned.ContainsKey(file.Path)))
                 throw new InvalidDataException($"A local file whose ownership could not be established conflicts with the release path {file.Path}.");
             if (!prepared.ContainsKey(file.Path))
                 throw new InvalidDataException($"The target file changed after planning and requires staging {file.Path}.");
@@ -215,7 +226,7 @@ internal sealed class InstallationTransaction(string workspace,
 
         foreach (ManifestFile old in owned.Values)
         {
-            if (target.ContainsKey(old.Path)) continue;
+            if (target.ContainsKey(old.Path) || ManagedInstallation.IsClientConfiguration(old.Path)) continue;
             token.ThrowIfCancellationRequested();
             var expected = InstallationFileIdentity.From(old);
             string path = ManagedInstallationPath.ResolveFile(state.Root, old.Path);

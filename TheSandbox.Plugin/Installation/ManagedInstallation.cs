@@ -4,21 +4,27 @@ using TheSandbox.Distribution.Contracts.Security;
 
 namespace TheSandbox.Plugin.Installation;
 
-internal enum ManagedFileState { Verified, Missing, Changed }
+internal enum ManagedFileState { Verified, Missing, Changed, PreservedConfiguration }
 
 internal readonly record struct ManagedFileVerification(ManifestFile File, ManagedFileState State, long? LocalSize = null,
-    string? LocalSha256 = null);
+    string? LocalSha256 = null)
+{
+    internal bool RequiresRepair => State is ManagedFileState.Missing or ManagedFileState.Changed;
+}
 
 internal readonly record struct ManagedVerificationProgress(int CompletedFiles, int TotalFiles, string RelativePath);
 
 internal sealed record InstallationVerification(string RootPath, IReadOnlyList<ManagedFileVerification> Files)
 {
-    internal bool IsComplete => Files.All(check => check.State == ManagedFileState.Verified);
+    internal bool IsComplete => Files.All(check => !check.RequiresRepair);
     internal bool HasMatchingFiles => Files.Any(check => check.State == ManagedFileState.Verified);
 }
 
 internal static class ManagedInstallation
 {
+    // The distributed client includes a starter auth.json. Once present it belongs to the player.
+    internal static bool IsClientConfiguration(string path) =>
+        string.Equals(path, "auth.json", StringComparison.OrdinalIgnoreCase);
     internal static Task<InstallationVerification> VerifyAsync(string directory, VerifiedFileManifest files, CancellationToken token,
         IProgress<ManagedVerificationProgress>? progress = null, bool hashChangedSizeFiles = false)
     {
@@ -53,6 +59,7 @@ internal static class ManagedInstallation
     {
         using FileStream? stream = ManagedInstallationPath.OpenForVerification(path);
         if (stream is null) return new ManagedFileVerification(file, ManagedFileState.Missing);
+        if (IsClientConfiguration(file.Path)) return new ManagedFileVerification(file, ManagedFileState.PreservedConfiguration);
 
         long length = stream.Length;
         if (length != file.Size && (!hashChangedSizeFiles || length > ManifestLimits.Default.MaxFileBytes))

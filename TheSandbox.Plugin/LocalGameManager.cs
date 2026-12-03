@@ -143,7 +143,7 @@ internal sealed partial class LocalGameManager(Lazy<DistributionInstallation?> d
         string directory = CurrentGameInstallPath ?? throw new InvalidOperationException("Select the game directory.");
         var source = DistributionAvailability.Require(distribution, token);
         var verification = await source.VerifyAsync(directory, token).ConfigureAwait(false);
-        return verification.Files.Count(file => file.State != ManagedFileState.Verified);
+        return verification.Files.Count(file => file.RequiresRepair);
     }
 
     private async Task RefreshAsync(CancellationToken token)
