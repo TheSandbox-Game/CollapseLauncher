@@ -129,6 +129,8 @@ namespace CollapseLauncher
                 CheckRuntimeFeatures();
 
                 InitializeExperimentalWinUIFeatures();
+                if (LauncherProduct.IsTheSandbox)
+                    TheSandboxLauncherAccount.WarmUp();
                 Application.Start(_ =>
                 {
                     DispatcherQueue dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -171,6 +173,8 @@ namespace CollapseLauncher
 #endif
             finally
             {
+                if (LauncherProduct.IsTheSandbox)
+                    TheSandboxLauncherAccount.ShutDown();
                 HttpLogInvoker.DownloadLog -= HttpClientLogWatcher!;
             }
         }

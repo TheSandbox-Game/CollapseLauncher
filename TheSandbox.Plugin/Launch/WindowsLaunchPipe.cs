@@ -1,13 +1,18 @@
+using System;
 using System.Diagnostics;
+using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using TheSandbox.Plugin.Authentication;
 
+#nullable enable
 namespace TheSandbox.Plugin.Launch;
 
 internal enum LaunchHandoffOutcome
@@ -238,16 +243,20 @@ internal sealed partial class WindowsLaunchPipe : IDisposable
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateNamedPipeW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static unsafe partial SafePipeHandle CreateNamedPipe(string path, uint openMode, uint pipeMode,
         uint maxInstances, uint outputBufferSize, uint inputBufferSize, uint defaultTimeout,
         SecurityAttributes* attributes);
 
     [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial int GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientProcessId);
 
     [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial uint WaitForSingleObject(nint handle, uint milliseconds);
 
     [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial uint GetProcessId(nint process);
 }

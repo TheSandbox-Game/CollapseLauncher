@@ -13,6 +13,7 @@ using Hi3Helper.Log;
 using Hi3Helper.Plugin.Core.Utility;
 using Hi3Helper.SentryHelper;
 using Hi3Helper.Shared.ClassStruct;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.Win32.ManagedTools;
 using Hi3Helper.Win32.Native.Enums;
 using Hi3Helper.Win32.Native.LibraryImport;
@@ -28,6 +29,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using TheSandbox.Plugin.Launch;
 using static CollapseLauncher.InnerLauncherConfig;
 using static Hi3Helper.Data.ConverterTool;
 using static Hi3Helper.Shared.Region.LauncherConfig;
@@ -57,7 +59,9 @@ public partial class HomePage
         IGameSettings? _Settings   = CurrentGameProperty.GameSettings;
         PresetConfig   _gamePreset = CurrentGameProperty.GameVersion!.GamePreset;
 
-        bool usePluginGameLaunchApi = _gamePreset is PluginPresetConfigWrapper { RunGameContext.IsFeatureAvailable: true };
+        bool isTheSandbox = LauncherProduct.IsTheSandbox;
+        bool usePluginGameLaunchApi = !isTheSandbox &&
+            _gamePreset is PluginPresetConfigWrapper { RunGameContext.IsFeatureAvailable: true };
 
         bool isGenshin  = CurrentGameProperty.GameVersion.GameType == GameNameType.Genshin;
         bool giForceHDR = false;
@@ -65,6 +69,7 @@ public partial class HomePage
         // Stop update check
         IsSkippingUpdateCheck = true;
         Process? proc           = null;
+        Task? theSandboxProcessExit = null;
         bool     isUseGameBoost = _Settings?.SettingsCollapseMisc is { UseGameBoost: true };
 
         try
@@ -94,7 +99,8 @@ public partial class HomePage
             {
                 var exePath = Path.Combine(NormalizePath(GameDirPath), _gamePreset.GameExecutableName!);
                 string workingDir;
-                Logger.WriteLine($"[HomePage::StartGame()] Running game with parameters:\r\n{additionalArguments}");
+                if (!isTheSandbox)
+                    Logger.WriteLine($"[HomePage::StartGame()] Running game with parameters:\r\n{additionalArguments}");
                 if (File.Exists(Path.Combine(GameDirPath, "@AltLaunchMode")))
                 {
                     Logger.WriteLine("[HomePage::StartGame()] Using alternative launch method!", LogType.Warning, true);
@@ -107,7 +113,20 @@ public partial class HomePage
                     workingDir = NormalizePath(GameDirPath);
                 }
 
-                if (CurrentGameProperty!.GameSettings?.SettingsCollapseMisc.RunWithExplorerAsParent ?? true)
+                if (isTheSandbox)
+                {
+                    if (!CurrentGameProperty.GameVersion.IsGameInstalled() || CurrentGameProperty.IsGameRunning)
+                    {
+                        IsSkippingUpdateCheck = false;
+                        return;
+                    }
+
+                    LauncherGameStart launch = LauncherGameProcess.Start(exePath,
+                        TheSandboxLauncherAccount.ReadySession, PageToken.Token, additionalArguments, workingDir);
+                    proc = launch.Game;
+                    theSandboxProcessExit = TrackTheSandboxGameAsync(launch);
+                }
+                else if (CurrentGameProperty!.GameSettings?.SettingsCollapseMisc.RunWithExplorerAsParent ?? true)
                 {
                     var pid = CreateProcessWithParent("explorer", exePath, additionalArguments, workingDir);
                     if (pid > 0)
@@ -180,7 +199,7 @@ public partial class HomePage
                 }
                 else
                 {
-                    CollapsePrioControl(x => proc?.WaitForExitAsync(x) ?? Task.CompletedTask);
+                    CollapsePrioControl(x => theSandboxProcessExit?.WaitAsync(x) ?? proc?.WaitForExitAsync(x) ?? Task.CompletedTask);
                 }
             }
 
@@ -198,6 +217,19 @@ public partial class HomePage
             Logger.WriteLine($"There is a problem while trying to launch Game with Region: {_gamePreset.ZoneName}\r\nTraceback: {ex}", LogType.Error, true);
             ErrorSender.SendException(new Win32Exception($"There was an error while trying to launch the game!\r\tThrow: {ex}", ex));
             IsSkippingUpdateCheck = false;
+        }
+    }
+
+    private static async Task TrackTheSandboxGameAsync(LauncherGameStart launch)
+    {
+        using Process child = launch.Game;
+        try
+        {
+            await Task.WhenAll(launch.Handoff, child.WaitForExitAsync()).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
+        {
+            // The game owns its normal login flow even if the optional handoff fails.
         }
     }
 

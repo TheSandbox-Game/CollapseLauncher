@@ -1,8 +1,11 @@
+using System;
 using System.Buffers.Binary;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
+#nullable enable
 namespace TheSandbox.Plugin.Authentication;
 
 internal sealed record SavedLauncherRefresh(Guid AccountId, Guid SessionId, DateTimeOffset ExpiresAt, string RefreshToken)
@@ -221,13 +224,16 @@ internal static partial class WindowsUserDpapi
     }
 
     [LibraryImport("crypt32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static unsafe partial int CryptProtectData(Blob* input, char* description, Blob* entropy, nint reserved,
         nint prompt, uint flags, Blob* output);
 
     [LibraryImport("crypt32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static unsafe partial int CryptUnprotectData(Blob* input, nint description, Blob* entropy, nint reserved,
         nint prompt, uint flags, Blob* output);
 
     [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial nint LocalFree(nint allocation);
 }

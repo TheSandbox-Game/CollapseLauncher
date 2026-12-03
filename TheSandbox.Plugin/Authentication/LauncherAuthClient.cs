@@ -1,10 +1,16 @@
+using System;
 using System.Buffers.Text;
+using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading;
+using System.Threading.Tasks;
 
+#nullable enable
 namespace TheSandbox.Plugin.Authentication;
 
 /// <summary>Game API access for the launcher. Instance credentials are never shared with Distribution.</summary>

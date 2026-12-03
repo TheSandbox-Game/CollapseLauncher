@@ -74,6 +74,11 @@
         <Manifest Include="$(ApplicationManifest)" />
     </ItemGroup>
 
+    <ItemGroup>
+        <Compile Include="..\TheSandbox.Plugin\Authentication\*.cs" Link="TheSandbox\Authentication\%(Filename)%(Extension)" />
+        <Compile Include="..\TheSandbox.Plugin\Launch\*.cs" Link="TheSandbox\Launch\%(Filename)%(Extension)" />
+    </ItemGroup>
+
     <!-- Allows WebView2 Library to get linked with the executable.
          This allows WinRT component of WebView2 to get initialized at start-up.
     -->

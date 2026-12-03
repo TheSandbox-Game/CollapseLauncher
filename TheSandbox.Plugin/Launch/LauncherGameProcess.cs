@@ -1,9 +1,14 @@
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Security;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using TheSandbox.Plugin.Authentication;
 
+#nullable enable
 namespace TheSandbox.Plugin.Launch;
 
 internal sealed record LauncherGameStart(Process Game, Task<LaunchHandoffOutcome> Handoff);
@@ -17,12 +22,13 @@ internal static class LauncherGameProcess
     /// The caller owns the returned process and uses the handoff outcome only as status.
     /// </summary>
     internal static LauncherGameStart Start(string executable, LauncherAuthSession? session,
-        CancellationToken handoffCancellation = default)
+        CancellationToken handoffCancellation = default, string additionalArguments = "", string? workingDirectory = null)
     {
         string path = Path.GetFullPath(executable);
         var startInfo = new ProcessStartInfo(path)
         {
-            WorkingDirectory = Path.GetDirectoryName(path)!,
+            WorkingDirectory = workingDirectory ?? Path.GetDirectoryName(path)!,
+            Arguments = additionalArguments,
             UseShellExecute = false
         };
         LauncherAccount? launchingAccount = session?.Current?.Account;
@@ -43,8 +49,12 @@ internal static class LauncherGameProcess
             return StartWithoutHandoff(startInfo, LaunchHandoffOutcome.Unavailable);
         }
 
-        startInfo.ArgumentList.Add(LaunchPipeProtocol.ArgumentName);
-        startInfo.ArgumentList.Add(pipe.Identifier);
+        // The extra launcher settings already contain a Windows argument string. Keep its
+        // quoting intact and prepend the generated arguments so they cannot be absorbed by it.
+        string pipeArguments = $"{LaunchPipeProtocol.ArgumentName} {pipe.Identifier}";
+        startInfo.Arguments = string.IsNullOrEmpty(additionalArguments)
+            ? pipeArguments
+            : $"{pipeArguments} {additionalArguments}";
         try
         {
             Process child = StartProcess(startInfo);

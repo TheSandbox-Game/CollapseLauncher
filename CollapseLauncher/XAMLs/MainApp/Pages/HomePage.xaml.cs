@@ -139,6 +139,7 @@ namespace CollapseLauncher.Pages
             RefreshRate = RefreshRateDefault;
 
             InitializeComponent();
+            InitializeTheSandboxAccount();
             InitializeConsoleValues();
 
             InputSystemCursor cursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);

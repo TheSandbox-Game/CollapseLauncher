@@ -1,9 +1,14 @@
+using System;
 using System.Buffers.Binary;
 using System.Buffers.Text;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using TheSandbox.Plugin.Authentication;
 
+#nullable enable
 namespace TheSandbox.Plugin.Launch;
 
 internal static class LaunchPipeProtocol

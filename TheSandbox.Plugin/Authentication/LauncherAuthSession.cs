@@ -1,6 +1,11 @@
+using System;
+using System.IO;
 using System.Net;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 
+#nullable enable
 namespace TheSandbox.Plugin.Authentication;
 
 internal sealed record LauncherAuthenticationState(LauncherAccount Account, bool IsRemembered);

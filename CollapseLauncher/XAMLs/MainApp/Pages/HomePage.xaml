@@ -2368,6 +2368,10 @@
                     </Flyout>
                 </Button.Flyout>
             </Button>
+            <Button x:Name="TheSandboxAccountButton"
+                    VerticalAlignment="Stretch"
+                    Click="TheSandboxAccount_Click"
+                    Visibility="Collapsed" />
             <Button x:Name="GameStartupSetting"
                     Padding="0"
                     HorizontalAlignment="Stretch"
