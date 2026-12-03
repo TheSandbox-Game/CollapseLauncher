@@ -85,10 +85,10 @@ public sealed class LauncherUpdateTests : IDisposable
                 request.RequestUri.Segments[^1] switch { "latest.json" => metadata, "latest.sig" => signature,
                     PackageName => bytes, _ => throw new InvalidOperationException() }) });
         });
-        var release = Assert.IsType<TheSandboxLauncherUpdateManifest>(await source.CheckAsync(Now, default));
+        var offer = Assert.IsType<TheSandboxLauncherUpdateOffer>(await source.CheckAsync(Now, default));
         using var output = new MemoryStream();
         var progress = new List<int>();
-        await source.DownloadAsync(release, output, progress.Add, default);
+        await source.DownloadAsync(offer.Manifest, output, progress.Add, default);
         Assert.Equal(bytes, output.ToArray());
         Assert.Equal(0, progress[0]);
         Assert.Equal(100, progress[^1]);
@@ -126,7 +126,7 @@ public sealed class LauncherUpdateTests : IDisposable
         string path = WritePackage(package);
         using (var stream = File.OpenRead(path))
         {
-            var asset = await TheSandboxLauncherUpdate.VerifyAssetAsync(stream, release, default);
+            var asset = await TheSandboxLauncherUpdateFiles.VerifyAssetAsync(stream, release, default);
             Assert.Equal("TheSandbox.Launcher", asset.PackageId);
             Assert.Equal(PackageName, asset.FileName);
             Assert.Equal(release.Sha256, asset.SHA256);
@@ -136,14 +136,62 @@ public sealed class LauncherUpdateTests : IDisposable
         package[^1] ^= 0x7f;
         WritePackage(package);
         using (var stream = File.OpenRead(path))
-            await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdate.VerifyAssetAsync(stream, release, default));
+            await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdateFiles.VerifyAssetAsync(stream, release, default));
 
         byte[] wrongChannel = BuildPackage("TheSandbox.Launcher", "stable");
         byte[] wrongPayload = Payload(wrongChannel);
         var ownerApprovedAgain = Verify(wrongPayload, Sign(wrongPayload));
         WritePackage(wrongChannel);
         using (var stream = File.OpenRead(path))
-            await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdate.VerifyAssetAsync(stream, ownerApprovedAgain, default));
+            await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdateFiles.VerifyAssetAsync(stream, ownerApprovedAgain, default));
+    }
+
+    [Fact]
+    public async Task WorkerIndependentlyChecksTheSignedHandoffAndCommit()
+    {
+        byte[] payload = Payload([1, 2, 3]);
+        byte[] signature = Sign(payload);
+        var offer = new TheSandboxLauncherUpdateOffer(Verify(payload, signature), payload, signature);
+        using var pipe = new MemoryStream();
+        await TheSandboxLauncherUpdateHandoff.SendAsync(pipe, offer, default);
+        await TheSandboxLauncherUpdateHandoff.SignalAsync(pipe, TheSandboxLauncherUpdateHandoff.Commit, default);
+        pipe.Position = 0;
+        var release = await TheSandboxLauncherUpdateHandoff.ReadAsync(pipe, _signer.ExportSubjectPublicKeyInfo(), Now, default);
+        Assert.Equal(offer.Manifest, release);
+        await TheSandboxLauncherUpdateHandoff.RequireSignalAsync(pipe, TheSandboxLauncherUpdateHandoff.Commit, default);
+
+        byte[] changed = pipe.ToArray();
+        changed[10] ^= 1;
+        await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdateHandoff.ReadAsync(new MemoryStream(changed),
+            _signer.ExportSubjectPublicKeyInfo(), Now, default));
+        changed[7] = 0xff;
+        await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdateHandoff.ReadAsync(new MemoryStream(changed),
+            _signer.ExportSubjectPublicKeyInfo(), Now, default));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => TheSandboxLauncherUpdateHandoff.RequireSignalAsync(
+            new MemoryStream([TheSandboxLauncherUpdateHandoff.Ready]), TheSandboxLauncherUpdateHandoff.Commit, default));
+        await Assert.ThrowsAsync<EndOfStreamException>(() => TheSandboxLauncherUpdateHandoff.RequireSignalAsync(
+            new MemoryStream(), TheSandboxLauncherUpdateHandoff.Commit, default));
+    }
+
+    [Fact]
+    public void PinsThePackageDirectoryChainWithoutBlockingFilesInsideIt()
+    {
+        string directory = Path.Combine(_fixture, "packages");
+        Directory.CreateDirectory(directory);
+        string package = Path.Combine(directory, "fixture.nupkg");
+        File.WriteAllBytes(package, [1]);
+        using (TheSandboxLauncherUpdateFiles.PinDirectoryChain(directory))
+        using (TheSandboxLauncherUpdateFiles.OpenStableRead(package))
+        {
+            File.WriteAllBytes(Path.Combine(directory, "replacement"), [2]);
+            var replacementFailure = Record.Exception(() => File.Move(
+                Path.Combine(directory, "replacement"), package, overwrite: true));
+            Assert.True(replacementFailure is IOException or UnauthorizedAccessException);
+            var renameFailure = Record.Exception(() => Directory.Move(directory, Path.Combine(_fixture, "renamed")));
+            Assert.True(renameFailure is IOException or UnauthorizedAccessException);
+        }
+        Directory.Move(directory, Path.Combine(_fixture, "renamed"));
     }
 
     private static byte[] BuildPackage(string actualId, string actualChannel)

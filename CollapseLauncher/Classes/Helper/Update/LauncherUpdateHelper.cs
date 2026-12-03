@@ -26,7 +26,7 @@ namespace CollapseLauncher.Helper.Update
     internal static class LauncherUpdateHelper
     {
         internal static AppUpdateVersionProp? AppUpdateVersionProp;
-        internal static TheSandboxLauncherUpdateManifest? TheSandboxRelease { get; private set; }
+        internal static TheSandboxLauncherUpdateOffer? TheSandboxRelease { get; private set; }
         private static  bool                  _isLauncherUpdateAvailable;
 
         internal static GameVersion? LauncherCurrentVersion => field ??= LauncherConfig.AppCurrentVersionString;
@@ -125,7 +125,7 @@ namespace CollapseLauncher.Helper.Update
             {
                 using var updater = OpenTheSandboxUpdater();
                 TheSandboxRelease = updater == null ? null : await updater.CheckAsync(CancellationToken.None);
-                if (TheSandboxRelease is not { } release) return false;
+                if (TheSandboxRelease is not { Manifest: var release } || updater?.CanApply != true) return false;
 
                 AppUpdateVersionProp = new AppUpdateVersionProp
                 {

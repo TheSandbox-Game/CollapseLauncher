@@ -146,12 +146,31 @@ internal sealed record TheSandboxLauncherUpdateSettings(Uri Feed, byte[] PinnedS
             || !uri.AbsolutePath.EndsWith('/') || uri.Query.Length != 0 || uri.Fragment.Length != 0
             || uri.GetComponents(UriComponents.UserInfo | UriComponents.KeepDelimiter, UriFormat.UriEscaped).Length != 0)
             return null;
+        var publicKey = ReadKey(key);
+        return publicKey == null ? null : new TheSandboxLauncherUpdateSettings(uri, publicKey);
+    }
+
+    internal static byte[]? ReadPinnedKey(Assembly assembly)
+    {
+        string? value = null;
+        foreach (var attribute in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (attribute.Key != KeyProperty) continue;
+            if (value != null) return null;
+            value = attribute.Value ?? "";
+        }
+        return ReadKey(value);
+    }
+
+    private static byte[]? ReadKey(string? key)
+    {
+        if (key is not { Length: > 0 and <= 256 }) return null;
         try
         {
             byte[] publicKey = Convert.FromBase64String(key);
             if (Convert.ToBase64String(publicKey) != key) return null;
             using var _ = TheSandboxLauncherUpdateManifest.OpenPublicKey(publicKey);
-            return new TheSandboxLauncherUpdateSettings(uri, publicKey);
+            return publicKey;
         }
         catch (Exception error) when (error is FormatException or CryptographicException) { return null; }
     }

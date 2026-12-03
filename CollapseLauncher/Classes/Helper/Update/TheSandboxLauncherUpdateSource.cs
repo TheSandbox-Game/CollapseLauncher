@@ -11,6 +11,8 @@ using System.Threading.Tasks;
 
 namespace CollapseLauncher.Helper.Update;
 
+internal sealed record TheSandboxLauncherUpdateOffer(TheSandboxLauncherUpdateManifest Manifest, byte[] Payload, byte[] Signature);
+
 internal sealed class TheSandboxLauncherUpdateSource : IDisposable
 {
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(6);
@@ -31,7 +33,7 @@ internal sealed class TheSandboxLauncherUpdateSource : IDisposable
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    internal async Task<TheSandboxLauncherUpdateManifest?> CheckAsync(DateTimeOffset now, CancellationToken token)
+    internal async Task<TheSandboxLauncherUpdateOffer?> CheckAsync(DateTimeOffset now, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(MetadataTimeout);
@@ -40,7 +42,8 @@ internal sealed class TheSandboxLauncherUpdateSource : IDisposable
         if (json == null) return null;
         byte[]? signature = await ReadSmallAsync("latest.sig", 92, timeout.Token).ConfigureAwait(false);
         if (signature == null) throw new InvalidDataException("The launcher release is missing its detached signature.");
-        return TheSandboxLauncherUpdateManifest.Verify(json, signature, _settings.PinnedSpki, now);
+        return new TheSandboxLauncherUpdateOffer(TheSandboxLauncherUpdateManifest.Verify(json, signature, _settings.PinnedSpki, now),
+            json, signature);
     }
 
     internal async Task DownloadAsync(TheSandboxLauncherUpdateManifest release, Stream output, Action<int> progress,

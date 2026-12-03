@@ -207,7 +207,7 @@ namespace CollapseLauncher.Pages
         {
             if (LauncherProduct.IsTheSandbox)
             {
-                ReleaseNotesBox.Text = LauncherUpdateHelper.TheSandboxRelease?.Notes ?? "";
+                ReleaseNotesBox.Text = LauncherUpdateHelper.TheSandboxRelease?.Manifest.Notes ?? "";
                 return;
             }
 
