@@ -19,7 +19,9 @@ internal sealed record InstallationFileIdentity(long Size, string Sha256)
 internal sealed record InstallationChange(string Path, InstallationFileIdentity? Original, InstallationFileIdentity? Target);
 
 internal sealed record InstallationJournal(Guid Id, Guid StageId, Guid? PreviousId, string RootPath,
-    Guid ReleaseId, IReadOnlyList<InstallationChange> Changes);
+    Guid ReleaseId, IReadOnlyList<InstallationChange> Changes, bool Removing = false);
+
+internal sealed record InstallationReceipt(Guid TransactionId, InstalledInstallation? Installation);
 
 internal sealed partial class InstallationTransactionState
 {
@@ -72,16 +74,20 @@ internal sealed partial class InstallationTransactionState
         }
     }
 
-    internal async Task<InstalledInstallation?> ReadInstalledAsync(CancellationToken token)
+    internal async Task<InstallationReceipt?> ReadReceiptAsync(CancellationToken token)
     {
         var stored = await ReadAsync("installed.bin", ReceiptMagic.ToArray(), Json.StoredReceipt, token).ConfigureAwait(false);
         if (stored is null) return null;
         CheckRoot(stored.RootPath);
-        if (stored.TransactionId == Guid.Empty || stored.Manifest is null)
+        if (stored.TransactionId == Guid.Empty)
+            throw InvalidState();
+        if (stored.Manifest is null && stored.Publication is null)
+            return new InstallationReceipt(stored.TransactionId, null);
+        if (stored.Manifest is null || stored.Publication is not { } publication)
             throw InvalidState();
         var manifest = DistributionJson.ReadFileManifest(stored.Manifest);
-        ValidatePublication(stored.Publication, manifest);
-        return new InstalledInstallation(Root, stored.TransactionId, manifest, stored.Publication);
+        ValidatePublication(publication, manifest);
+        return new InstallationReceipt(stored.TransactionId, new InstalledInstallation(Root, stored.TransactionId, manifest, publication));
     }
 
     internal Task WriteInstalledAsync(InstalledInstallation installation)
@@ -91,6 +97,9 @@ internal sealed partial class InstallationTransactionState
         return WriteAsync("installed.bin", ReceiptMagic.ToArray(), new StoredReceipt(installation.TransactionId,
             installation.RootPath, installation.Publication, DistributionJson.WriteFileManifest(installation.Manifest)), Json.StoredReceipt);
     }
+
+    internal Task WriteRemovedAsync(Guid transactionId) => WriteAsync("installed.bin", ReceiptMagic.ToArray(),
+        new StoredReceipt(transactionId, Root, null, null), Json.StoredReceipt);
 
     internal async Task<InstallationJournal?> ReadJournalAsync(CancellationToken token)
     {
@@ -176,15 +185,16 @@ internal sealed partial class InstallationTransactionState
     private void ValidateJournal(InstallationJournal journal)
     {
         CheckRoot(journal.RootPath);
-        if (journal.Id == Guid.Empty || journal.StageId == Guid.Empty || journal.ReleaseId == Guid.Empty ||
+        if (journal.Id == Guid.Empty || journal.Removing != (journal.StageId == Guid.Empty) || journal.ReleaseId == Guid.Empty ||
             journal.PreviousId == Guid.Empty || journal.PreviousId == journal.Id || journal.Changes is null ||
-            journal.Changes.Count > 2 * ManifestLimits.Default.MaxFiles)
+            journal.Changes.Count > 2 * ManifestLimits.Default.MaxFiles || journal.Removing && journal.PreviousId is null)
             throw InvalidState();
 
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var change in journal.Changes)
         {
-            if (change is null || change.Original is null && change.Target is null || !paths.Add(change.Path))
+            if (change is null || change.Original is null && change.Target is null || !paths.Add(change.Path) ||
+                journal.Removing && change.Target is not null)
                 throw InvalidState();
             ManagedPath.Validate(change.Path);
             ValidateIdentity(change.Original);
@@ -201,7 +211,7 @@ internal sealed partial class InstallationTransactionState
     private static InvalidDataException InvalidState() => new("Invalid installation transaction state.");
 
     internal sealed record StoredReceipt([property: JsonRequired] Guid TransactionId, [property: JsonRequired] string RootPath,
-        [property: JsonRequired] PublicationCheckpoint Publication, [property: JsonRequired] byte[] Manifest);
+        [property: JsonRequired] PublicationCheckpoint? Publication, [property: JsonRequired] byte[]? Manifest);
 
     [JsonSerializable(typeof(StoredReceipt))]
     [JsonSerializable(typeof(InstallationJournal))]

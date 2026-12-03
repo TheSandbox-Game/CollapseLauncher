@@ -7,6 +7,8 @@ namespace TheSandbox.Plugin.Installation;
 
 internal enum InstallationTransactionPhase { JournalWritten, FileApplied, Committed }
 
+internal sealed record InstallationUninstallResult(bool WasManaged, int RemovedFiles, int PreservedFiles);
+
 internal sealed class InstallationTransaction(string workspace,
     Action<InstallationTransactionPhase, int>? observe = null)
 {
@@ -15,7 +17,7 @@ internal sealed class InstallationTransaction(string workspace,
         var state = OpenState(gameRoot);
         using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token, requireCleanup: false).ConfigureAwait(false);
-        return await state.ReadInstalledAsync(token).ConfigureAwait(false);
+        return (await state.ReadReceiptAsync(token).ConfigureAwait(false))?.Installation;
     }
 
     internal async Task<bool> RecoverAsync(string gameRoot, CancellationToken token)
@@ -50,8 +52,8 @@ internal sealed class InstallationTransaction(string workspace,
         var state = OpenState(gameRoot);
         using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token).ConfigureAwait(false);
-        var existing = await state.ReadInstalledAsync(token).ConfigureAwait(false);
-        if (existing is not null)
+        var existing = await state.ReadReceiptAsync(token).ConfigureAwait(false);
+        if (existing?.Installation is not null)
             throw new InvalidOperationException("The installation is already managed.");
 
         var check = await ManagedInstallation.VerifyAsync(state.Root, files, token).ConfigureAwait(false);
@@ -69,20 +71,79 @@ internal sealed class InstallationTransaction(string workspace,
         var state = OpenState(staged.Plan.RootPath);
         using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
         await RecoverLockedAsync(state, token).ConfigureAwait(false);
-        var previous = await state.ReadInstalledAsync(token).ConfigureAwait(false);
+        var receipt = await state.ReadReceiptAsync(token).ConfigureAwait(false);
+        var previous = receipt?.Installation;
         Guid stageId = ValidateStage(state, staged);
         var release = staged.Plan.Release;
         FileManifest target = release.Files.Manifest;
         ValidateVersion(previous, release.Publication.Checkpoint);
         List<InstallationChange> changes = await PlanChangesAsync(state, stageId, staged, previous, token).ConfigureAwait(false);
-        InstallationStager.RequireFreeSpace(state.DirectoryPath, EstimateJournalBytes(changes));
+        var journal = new InstallationJournal(Guid.NewGuid(), stageId, receipt?.TransactionId, state.Root,
+            target.Release.ReleaseId, changes.AsReadOnly());
+        var installed = new InstalledInstallation(state.Root, journal.Id, target, release.Publication.Checkpoint);
 
+        await RunJournalAsync(state, journal, async () =>
+        {
+            var final = await ManagedInstallation.VerifyAsync(state.Root, release.Files, token).ConfigureAwait(false);
+            if (!final.IsComplete) throw new InvalidDataException("The prepared files did not produce the verified installation.");
+            WindowsInstallationProcess.RequireStopped(state.Root);
+            token.ThrowIfCancellationRequested();
+            await state.WriteInstalledAsync(installed).ConfigureAwait(false);
+        }, token).ConfigureAwait(false);
+        return installed;
+    }
+
+    internal async Task<InstallationUninstallResult> UninstallAsync(string gameRoot, CancellationToken token)
+    {
+        var state = OpenState(gameRoot);
+        using FileStream lease = await state.AcquireAsync(token).ConfigureAwait(false);
+        await RecoverLockedAsync(state, token).ConfigureAwait(false);
+        var receipt = await state.ReadReceiptAsync(token).ConfigureAwait(false);
+        if (receipt?.Installation is not { } installed)
+            return new InstallationUninstallResult(false, 0, 0);
+
+        var changes = new List<InstallationChange>();
+        int preserved = 0;
+        foreach (ManifestFile file in installed.Manifest.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            var expected = InstallationFileIdentity.From(file);
+            InstallationFileIdentity? local;
+            try
+            {
+                string path = ManagedInstallationPath.ResolveFile(state.Root, file.Path);
+                local = await ObserveFileAsync(path, token).ConfigureAwait(false);
+            }
+            catch (InvalidDataException)
+            {
+                // A former managed path may now hold a directory, link or oversized user file.
+                preserved++;
+                continue;
+            }
+
+            if (local == expected) changes.Add(new InstallationChange(file.Path, expected, null));
+            else if (local is not null) preserved++;
+        }
+
+        var journal = new InstallationJournal(Guid.NewGuid(), Guid.Empty, receipt.TransactionId, state.Root,
+            installed.Manifest.Release.ReleaseId, changes.AsReadOnly(), Removing: true);
+        await RunJournalAsync(state, journal, () =>
+        {
+            WindowsInstallationProcess.RequireStopped(state.Root);
+            token.ThrowIfCancellationRequested();
+            return state.WriteRemovedAsync(journal.Id);
+        }, token).ConfigureAwait(false);
+        return new InstallationUninstallResult(true, changes.Count, preserved);
+    }
+
+    private async Task RunJournalAsync(InstallationTransactionState state, InstallationJournal journal, Func<Task> commit,
+        CancellationToken token)
+    {
+        var changes = journal.Changes;
+        InstallationStager.RequireFreeSpace(state.DirectoryPath, EstimateJournalBytes(changes));
         WindowsInstallationProcess.RequireStopped(state.Root);
         token.ThrowIfCancellationRequested();
-        var journal = new InstallationJournal(Guid.NewGuid(), stageId, previous?.TransactionId, state.Root,
-            target.Release.ReleaseId, changes.AsReadOnly());
         await state.WriteJournalAsync(journal).ConfigureAwait(false);
-        var installed = new InstalledInstallation(state.Root, journal.Id, target, release.Publication.Checkpoint);
         try
         {
             observe?.Invoke(InstallationTransactionPhase.JournalWritten, 0);
@@ -99,22 +160,17 @@ internal sealed class InstallationTransaction(string workspace,
                 observe?.Invoke(InstallationTransactionPhase.FileApplied, index + 1);
             }
 
-            var final = await ManagedInstallation.VerifyAsync(state.Root, release.Files, token).ConfigureAwait(false);
-            if (!final.IsComplete) throw new InvalidDataException("The prepared files did not produce the verified installation.");
-            WindowsInstallationProcess.RequireStopped(state.Root);
-            token.ThrowIfCancellationRequested();
-            await state.WriteInstalledAsync(installed).ConfigureAwait(false);
+            await commit().ConfigureAwait(false);
         }
         catch (Exception failure)
         {
             try { await RecoverLockedAsync(state, CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception recovery) { throw new AggregateException("Installing the game failed and automatic recovery needs attention.", failure, recovery); }
+            catch (Exception recovery) { throw new AggregateException("The installation operation failed and automatic recovery needs attention.", failure, recovery); }
             throw;
         }
 
         observe?.Invoke(InstallationTransactionPhase.Committed, changes.Count);
         TryCleanCommitted(state, journal);
-        return installed;
     }
 
     private static async Task<List<InstallationChange>> PlanChangesAsync(InstallationTransactionState state, Guid stageId,
@@ -188,16 +244,18 @@ internal sealed class InstallationTransaction(string workspace,
     {
         var journal = await state.ReadJournalAsync(token).ConfigureAwait(false);
         if (journal is null) return false;
-        var installed = await state.ReadInstalledAsync(token).ConfigureAwait(false);
+        var receipt = await state.ReadReceiptAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        if (installed?.TransactionId == journal.Id && installed.Manifest.Release.ReleaseId == journal.ReleaseId)
+        if (receipt?.TransactionId == journal.Id)
         {
+            if (journal.Removing ? receipt.Installation is not null : receipt.Installation?.Manifest.Release.ReleaseId != journal.ReleaseId)
+                throw new InvalidDataException("The installation journal does not match the committed receipt.");
             TryCleanCommitted(state, journal);
             if (requireCleanup && await state.ReadJournalAsync(token).ConfigureAwait(false) is not null)
                 throw new IOException("The committed installation journal could not be cleaned.");
             return true;
         }
-        if (installed?.TransactionId != journal.PreviousId)
+        if (receipt?.TransactionId != journal.PreviousId)
             throw new InvalidDataException("The installation journal no longer matches the previous installed release.");
 
         WindowsInstallationProcess.RequireStopped(state.Root);
@@ -310,7 +368,7 @@ internal sealed class InstallationTransaction(string workspace,
         }
     }
 
-    private static long EstimateJournalBytes(List<InstallationChange> changes) => FileManifest.MaxWireBytes * 2L + changes.Count * 1600L;
+    private static long EstimateJournalBytes(IReadOnlyCollection<InstallationChange> changes) => FileManifest.MaxWireBytes * 2L + changes.Count * 1600L;
 
     private static bool IsInside(string path, string root) => path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
         path.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar,

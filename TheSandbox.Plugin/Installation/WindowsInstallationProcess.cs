@@ -13,13 +13,20 @@ internal static partial class WindowsInstallationProcess
 
     internal static void RequireStopped(string root)
     {
-        string expected = Path.Combine(root, DistributionProduct.ClientExecutable);
+        if (IsRunning(root))
+            throw new InvalidOperationException("Close TheSandbox before modifying this installation.");
+    }
+
+    internal static bool IsRunning(string gameRoot)
+    {
+        string expected = Path.Combine(ManagedInstallationPath.ValidateRoot(gameRoot), DistributionProduct.ClientExecutable);
         var candidates = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(DistributionProduct.ClientExecutable));
         try
         {
             foreach (Process candidate in candidates)
                 if (string.Equals(expected, ReadRunningPath(candidate), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Close TheSandbox before modifying this installation.");
+                    return true;
+            return false;
         }
         finally
         {
@@ -42,7 +49,10 @@ internal static partial class WindowsInstallationProcess
         fixed (char* buffer = path)
         {
             if (QueryImagePath(handle, 0, buffer, ref length) != 0)
-                return new string(buffer, 0, (int)length);
+            {
+                ReadOnlySpan<char> file = path.AsSpan(0, (int)length);
+                return (file.StartsWith(@"\\?\", StringComparison.Ordinal) ? file[4..] : file).ToString();
+            }
         }
 
         int error = Marshal.GetLastPInvokeError();
