@@ -2919,7 +2919,6 @@
                             Click="InstallGameDialog"
                             Shadow="{ThemeResource SharedShadow}"
                             Style="{ThemeResource NewAccentButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind InstallUpdateTooltipText}"
                             Translation="0,0,32">
                         <Button.Content>
                             <Grid Margin="8,0">
@@ -2955,7 +2954,6 @@
                             Click="UpdateGameDialog"
                             Shadow="{ThemeResource SharedShadow}"
                             Style="{ThemeResource NewAccentButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind InstallUpdateTooltipText}"
                             Translation="0,0,32"
                             Visibility="Collapsed">
                         <Button.Content>
@@ -3064,7 +3062,6 @@
                             extension:UIElementExtensions.UniformCornerRadius="-1"
                             Shadow="{ThemeResource SharedShadow}"
                             Style="{ThemeResource NewAccentButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind InstallUpdateTooltipText}"
                             Translation="0,0,32"
                             Visibility="Collapsed">
                         <Grid Margin="8,0">

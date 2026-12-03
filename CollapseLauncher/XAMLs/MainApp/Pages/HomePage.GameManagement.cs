@@ -761,6 +761,10 @@ public sealed partial class HomePage
 
         if (CurrentGameProperty.GameVersion?.GameType == GameNameType.Genshin) OpenCacheFolderButton.Visibility = Visibility.Collapsed;
         GameInstallationState = await CurrentGameProperty.GameVersion!.GetGameState();
+        string? installTooltip = GetInstallUpdateTooltipText(GameInstallationState);
+        ToolTipService.SetToolTip(InstallGameBtn, installTooltip);
+        ToolTipService.SetToolTip(UpdateGameBtn, installTooltip);
+        ToolTipService.SetToolTip(ResumeDownloadBtn, installTooltip);
         bool paused = LauncherProduct.IsTheSandbox && !string.IsNullOrEmpty(_pausedTheSandboxDirectory) &&
             string.Equals(GameDirPath, _pausedTheSandboxDirectory, StringComparison.OrdinalIgnoreCase);
         if (LauncherProduct.IsTheSandbox)

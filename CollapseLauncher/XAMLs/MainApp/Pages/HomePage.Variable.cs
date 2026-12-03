@@ -9,7 +9,6 @@ using Hi3Helper.Shared.ClassStruct;
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading.Tasks;
 using static Hi3Helper.Shared.Region.LauncherConfig;
 // ReSharper disable StringLiteralTypo
 // ReSharper disable IdentifierTypo
@@ -193,73 +192,68 @@ public sealed partial class HomePage
         }
     }
 
-    internal string? InstallUpdateTooltipText
+    private string? GetInstallUpdateTooltipText(GameInstallStateEnum state)
     {
-        get
+        switch (state)
         {
-            if (CurrentGameProperty?.GameVersion == null)
-                return null;
-
-            GameInstallStateEnum state = Task.Run(async () => await CurrentGameProperty.GameVersion.GetGameState()).GetAwaiter().GetResult();
-            switch (state)
+            case GameInstallStateEnum.NotInstalled:
             {
-                case GameInstallStateEnum.NotInstalled:
-                {
-                    GameVersion? remote = CurrentGameProperty.GameVersion.GetGameVersionApi();
-                    return string.Format(Locale.Current.Lang?._HomePage?.InstallGameTooltip ?? "", remote);
-                }
-                case GameInstallStateEnum.NeedsUpdate:
-                {
-                    GameVersion? installed = CurrentGameProperty.GameVersion.GetGameExistingVersion();
-                    GameVersion? remote    = CurrentGameProperty.GameVersion.GetGameVersionApi();
-                    if (remote is null || installed == remote)
-                        return null;
-
-                    return installed is null
-                        ? string.Format(Locale.Current.Lang?._HomePage?.InstallGameTooltip ?? "", remote)
-                        : string.Format(Locale.Current.Lang?._HomePage?.UpdateGameTooltip ?? "",  installed, remote);
-                }
-                case GameInstallStateEnum.InstalledHavePlugin:
-                {
-                    StringBuilder tooltip = new();
-
-                    // SDK
-                    {
-                        GameVersion? installed = CurrentGameProperty.GameVersion.GetSdkVersionInstalled();
-                        GameVersion? remote    = CurrentGameProperty.GameVersion.GetSdkVersionApi();
-                        if (remote is not null && installed != remote)
-                        {
-                            tooltip.Append(installed is null
-                                               ? string.Format(Locale.Current.Lang?._HomePage?.InstallSdkTooltip ?? "", remote)
-                                               : string.Format(Locale.Current.Lang?._HomePage?.UpdateSdkUpdateTooltip ?? "", installed,
-                                                               remote));
-                        }
-                    }
-
-                    // Plugin
-                    {
-                        Dictionary<string, GameVersion> installedDict = CurrentGameProperty.GameVersion.GetPluginVersionsInstalled();
-                        List<HypPluginPackageInfo>      mismatchList  = CurrentGameProperty.GameVersion.GetMismatchPlugin();
-                        foreach (HypPluginPackageInfo mismatch in mismatchList)
-                        {
-                            if (tooltip.Length != 0)
-                                tooltip.Append('\n');
-
-                            GameVersion remote = mismatch.Version;
-                            tooltip.Append(!installedDict.TryGetValue(mismatch.PluginId!, out GameVersion installed)
-                                               ? string.Format(Locale.Current.Lang?._HomePage?.InstallPluginTooltip ?? "",
-                                                               mismatch.PluginId, remote)
-                                               : string.Format(Locale.Current.Lang?._HomePage?.UpdatePluginTooltip ?? "",
-                                                               mismatch.PluginId, installed, remote));
-                        }
-                    }
-
-                    return tooltip.Length == 0
-                        ? null : tooltip.ToString();
-                }
-                default:
-                    return null;
+                GameVersion? remote = CurrentGameProperty.GameVersion.GetGameVersionApi();
+                return remote is null
+                    ? null
+                    : string.Format(Locale.Current.Lang?._HomePage?.InstallGameTooltip ?? "", remote);
             }
+            case GameInstallStateEnum.NeedsUpdate:
+            {
+                GameVersion? installed = CurrentGameProperty.GameVersion.GetGameExistingVersion();
+                GameVersion? remote    = CurrentGameProperty.GameVersion.GetGameVersionApi();
+                if (remote is null || installed == remote)
+                    return null;
+
+                return installed is null
+                    ? string.Format(Locale.Current.Lang?._HomePage?.InstallGameTooltip ?? "", remote)
+                    : string.Format(Locale.Current.Lang?._HomePage?.UpdateGameTooltip ?? "",  installed, remote);
+            }
+            case GameInstallStateEnum.InstalledHavePlugin:
+            {
+                StringBuilder tooltip = new();
+
+                // SDK
+                {
+                    GameVersion? installed = CurrentGameProperty.GameVersion.GetSdkVersionInstalled();
+                    GameVersion? remote    = CurrentGameProperty.GameVersion.GetSdkVersionApi();
+                    if (remote is not null && installed != remote)
+                    {
+                        tooltip.Append(installed is null
+                                           ? string.Format(Locale.Current.Lang?._HomePage?.InstallSdkTooltip ?? "", remote)
+                                           : string.Format(Locale.Current.Lang?._HomePage?.UpdateSdkUpdateTooltip ?? "", installed,
+                                                           remote));
+                    }
+                }
+
+                // Plugin
+                {
+                    Dictionary<string, GameVersion> installedDict = CurrentGameProperty.GameVersion.GetPluginVersionsInstalled();
+                    List<HypPluginPackageInfo>      mismatchList  = CurrentGameProperty.GameVersion.GetMismatchPlugin();
+                    foreach (HypPluginPackageInfo mismatch in mismatchList)
+                    {
+                        if (tooltip.Length != 0)
+                            tooltip.Append('\n');
+
+                        GameVersion remote = mismatch.Version;
+                        tooltip.Append(!installedDict.TryGetValue(mismatch.PluginId!, out GameVersion installed)
+                                           ? string.Format(Locale.Current.Lang?._HomePage?.InstallPluginTooltip ?? "",
+                                                           mismatch.PluginId, remote)
+                                           : string.Format(Locale.Current.Lang?._HomePage?.UpdatePluginTooltip ?? "",
+                                                           mismatch.PluginId, installed, remote));
+                    }
+                }
+
+                return tooltip.Length == 0
+                    ? null : tooltip.ToString();
+            }
+            default:
+                return null;
         }
     }
 }
