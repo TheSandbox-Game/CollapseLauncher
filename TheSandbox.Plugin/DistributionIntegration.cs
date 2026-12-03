@@ -4,6 +4,7 @@ using Hi3Helper.Plugin.Core;
 using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.Plugin.Core.Management.Api;
 using Hi3Helper.Plugin.Core.Utility;
+using TheSandbox.Plugin.News;
 
 namespace TheSandbox.Plugin;
 
@@ -83,22 +84,60 @@ internal sealed partial class TheSandboxGameInstaller(IGameManager manager, IDis
 internal sealed partial class TheSandboxLauncherApi(IDistributionSource? distribution)
     : LauncherApiBase, ILauncherApiMedia, ILauncherApiNews
 {
+    private readonly Lazy<LauncherNewsFeed?> _news = new(CreateNewsFeed);
+
     protected override HttpClient ApiResponseHttpClient { get; set; } = new();
 
-    protected override Task<int> InitAsync(CancellationToken token) =>
-        token.IsCancellationRequested ? Task.FromCanceled<int>(token) : Task.FromResult(0);
+    protected override async Task<int> InitAsync(CancellationToken token)
+    {
+        await Task.Yield();
+        token.ThrowIfCancellationRequested();
+        LauncherNewsFeed? news;
+        using (ThisInstanceLock.EnterScope())
+        {
+            if (IsDisposed) return 0;
+            news = _news.Value;
+        }
 
-    public void GetBackgroundFlag(out LauncherBackgroundFlag result) => result = LauncherBackgroundFlag.None;
+        if (news != null) await news.RefreshAsync(token).ConfigureAwait(false);
+        return 0;
+    }
+
+    private static LauncherNewsFeed? CreateNewsFeed()
+    {
+        try
+        {
+            Uri origin = LauncherNewsOrigin.Read(SharedStaticV1Ext.CurrentLoaderDirectory ?? AppContext.BaseDirectory);
+            string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "TheSandbox", "Launcher", "NewsMedia");
+            return new LauncherNewsFeed(new LauncherNewsClient(origin), new LauncherNewsMediaCache(cache), TimeProvider.System);
+        }
+        catch (Exception error) when (LauncherNewsFeed.IsPublicNewsFailure(error, CancellationToken.None)) { return null; }
+    }
+
+    private IReadOnlyList<DisplayedNews> News => _news.IsValueCreated ? _news.Value?.Current ?? [] : [];
+
+    public override void Dispose()
+    {
+        using (ThisInstanceLock.EnterScope())
+        {
+            if (_news.IsValueCreated) _news.Value?.Dispose();
+            base.Dispose();
+        }
+    }
+
+    public void GetBackgroundFlag(out LauncherBackgroundFlag result) => result = LauncherNewsInterop.GetBackground(News) == null
+        ? LauncherBackgroundFlag.None : LauncherBackgroundFlag.IsSourceFile | LauncherBackgroundFlag.TypeIsImage;
     public void GetLogoFlag(out LauncherBackgroundFlag result) => result = LauncherBackgroundFlag.None;
     public void GetBackgroundSpriteFps(out float result) => result = 0;
     public void GetBackgroundEntries(out nint handle, out int count, out bool disposable, out bool allocated) =>
-        EmptyEntries(out handle, out count, out disposable, out allocated);
+        LauncherNewsInterop.GetBackground(News, out handle, out count, out disposable, out allocated);
     public void GetLogoOverlayEntries(out nint handle, out int count, out bool disposable, out bool allocated) =>
         EmptyEntries(out handle, out count, out disposable, out allocated);
     public void GetNewsEntries(out nint handle, out int count, out bool disposable, out bool allocated) =>
-        EmptyEntries(out handle, out count, out disposable, out allocated);
+        LauncherNewsInterop.GetNews(News, out handle, out count, out disposable, out allocated);
     public void GetCarouselEntries(out nint handle, out int count, out bool disposable, out bool allocated) =>
-        EmptyEntries(out handle, out count, out disposable, out allocated);
+        LauncherNewsInterop.GetCarousel(News, out handle, out count, out disposable, out allocated);
     public void GetSocialMediaEntries(out nint handle, out int count, out bool disposable, out bool allocated) =>
         EmptyEntries(out handle, out count, out disposable, out allocated);
 

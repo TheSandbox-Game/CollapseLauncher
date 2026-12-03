@@ -15,5 +15,9 @@
     <ProjectReference Include="$(DistributionContractsProject)" />
     <Compile Include="../TheSandbox.Plugin/Installation/ManagedInstallation.cs" Link="Installation/ManagedInstallation.cs" />
     <Compile Include="../TheSandbox.Plugin/Installation/ManagedInstallationPath.cs" Link="Installation/ManagedInstallationPath.cs" />
+    <Compile Include="../TheSandbox.Plugin/News/LauncherNewsClient.cs" Link="News/LauncherNewsClient.cs" />
+    <Compile Include="../TheSandbox.Plugin/News/LauncherNewsFeed.cs" Link="News/LauncherNewsFeed.cs" />
+    <Compile Include="../TheSandbox.Plugin/News/LauncherNewsMediaCache.cs" Link="News/LauncherNewsMediaCache.cs" />
+    <Compile Include="../TheSandbox.Plugin/News/LauncherNewsOrigin.cs" Link="News/LauncherNewsOrigin.cs" />
   </ItemGroup>
 </Project>

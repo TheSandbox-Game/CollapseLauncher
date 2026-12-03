@@ -179,6 +179,7 @@ namespace CollapseLauncher.Pages
 
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
+            StartTheSandboxNewsRefresh();
             try
             {
                 GamePropertyVault.DetachNotificationForCurrentRegion(CurrentPresetConfig);
@@ -341,6 +342,7 @@ namespace CollapseLauncher.Pages
 
         private void Page_Unloaded(object sender, RoutedEventArgs e)
         {
+            StopTheSandboxNewsRefresh();
             if (CurrentGameProperty.GamePlaytime != null)
             {
                 CurrentGameProperty.GamePlaytime.PlaytimeUpdated -= UpdatePlaytime;

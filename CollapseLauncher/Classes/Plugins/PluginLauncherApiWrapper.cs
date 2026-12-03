@@ -5,6 +5,7 @@ using Hi3Helper.Plugin.Core;
 using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.Plugin.Core.Management.Api;
 using Hi3Helper.SentryHelper;
+using Hi3Helper.Shared.Region;
 using System;
 using System.IO;
 using System.Linq;
@@ -43,8 +44,10 @@ internal sealed partial class PluginLauncherApiWrapper : ILauncherApi
     public bool IsForceRedirectToSophon => false;
     public bool IsLoadingCompleted      { get; private set; }
 
-    public string  GameBackgroundImg      => string.Empty;
+    public string  GameBackgroundImg      => UsesTheSandboxNews ? LauncherGameBackground?.Data?.BackgroundImageUrl ?? string.Empty : string.Empty;
     public string? GameBackgroundImgLocal { get; set; }
+    internal bool UsesTheSandboxNews => LauncherProduct.IsTheSandbox && _pluginPresetConfig.GameName == LauncherProduct.GameTitle
+        && _pluginPresetConfig.ZoneName == LauncherProduct.GameRegion;
 
     public string  GameName   => _pluginPresetConfig.GameName;
     public string  GameRegion => _pluginPresetConfig.ZoneName;
@@ -149,6 +152,8 @@ internal sealed partial class PluginLauncherApiWrapper : ILauncherApi
                                                                       LauncherApiBase.ExecutionTimeoutAttempt,
                                                                       actionOnTimeoutRetry,
                                                                       cancelToken);
+
+        if (UsesTheSandboxNews) return [initGameManagerTask];
 
         // Media API initialization
         ActionTimeoutTaskCallback retryMediaApi = innerToken => _pluginMediaApi.InitPluginComAsync(_plugin, innerToken);

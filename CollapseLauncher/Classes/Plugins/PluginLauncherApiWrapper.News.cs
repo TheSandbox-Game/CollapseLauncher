@@ -1,10 +1,13 @@
 ﻿using CollapseLauncher.Helper.Image;
 using CollapseLauncher.Helper.LauncherApiLoader.HoYoPlay;
+using CollapseLauncher.Extension;
 using Hi3Helper.Plugin.Core;
 using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.Plugin.Core.Management.Api;
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 #pragma warning disable IDE0130
 
 namespace CollapseLauncher.Plugins;
@@ -13,6 +16,22 @@ namespace CollapseLauncher.Plugins;
 
 internal sealed partial class PluginLauncherApiWrapper
 {
+    internal async Task RefreshTheSandboxNewsAsync(CancellationToken token)
+    {
+        if (!UsesTheSandboxNews) return;
+        // The bundled product exposes both views through one launcher API instance.
+        await _pluginNewsApi.InitPluginComAsync(_plugin, token);
+        token.ThrowIfCancellationRequested();
+
+        var content = new HypLauncherContentApi();
+        ConvertSocialMediaEntries(content);
+        ConvertNewsAndCarouselEntries(content);
+        var background = new HypLauncherBackgroundList();
+        ConvertBackgroundImageEntries(background);
+        LauncherGameContent = content;
+        LauncherGameBackground = new HypLauncherBackgroundApi { Data = background };
+    }
+
     private void ConvertNewsAndCarouselEntries(HypLauncherContentApi contentApi)
     {
         contentApi.Data         ??= new HypLauncherContentData();
