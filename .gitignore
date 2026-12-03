@@ -4,6 +4,7 @@
 .vs/*
 *.user
 packages/*
+/Builds/
 msbuild.binlog
 
 CollapseLauncher/Deps/*

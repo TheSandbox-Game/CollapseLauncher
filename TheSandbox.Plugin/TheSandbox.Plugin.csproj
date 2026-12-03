@@ -12,13 +12,13 @@
     <PublishAot>true</PublishAot>
     <NativeLib>Shared</NativeLib>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <DistributionContractsProject Condition="'$(DistributionContractsProject)' == ''">$(MSBuildThisFileDirectory)../../../AuthServer/Modules/AuthServer.Module.Distribution/Distribution.Contracts/Distribution.Contracts.csproj</DistributionContractsProject>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="TheSandboxDistributionOrigin" Value="$(TheSandboxDistributionOrigin)" Condition="'$(TheSandboxDistributionOrigin)' != ''" />
     <AssemblyMetadata Include="TheSandboxDistributionPublicKey" Value="$(TheSandboxDistributionPublicKey)" Condition="'$(TheSandboxDistributionPublicKey)' != ''" />
     <PackageReference Include="SharpHPatchZ" Version="[3.1.2]" />
-    <ProjectReference Include="$(DistributionContractsProject)" />
+    <PackageReference Include="TheSandbox.Distribution.Contracts" Version="[0.1.0-g534e1ed]" Condition="'$(DistributionContractsProject)' == ''" />
+    <ProjectReference Include="$(DistributionContractsProject)" Condition="'$(DistributionContractsProject)' != ''" />
     <ProjectReference Include="..\Hi3Helper.Plugin.Core\Hi3Helper.Plugin.Core.csproj" />
     <None Update="manifest.json" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

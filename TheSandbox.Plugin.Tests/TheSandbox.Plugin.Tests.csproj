@@ -6,13 +6,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <DistributionContractsProject Condition="'$(DistributionContractsProject)' == ''">$(MSBuildThisFileDirectory)../../../AuthServer/Modules/AuthServer.Module.Distribution/Distribution.Contracts/Distribution.Contracts.csproj</DistributionContractsProject>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
-    <ProjectReference Include="$(DistributionContractsProject)" />
+    <PackageReference Include="TheSandbox.Distribution.Contracts" Version="[0.1.0-g534e1ed]" Condition="'$(DistributionContractsProject)' == ''" />
+    <ProjectReference Include="$(DistributionContractsProject)" Condition="'$(DistributionContractsProject)' != ''" />
     <Compile Include="../TheSandbox.Plugin/Distribution/*.cs" Link="Distribution/%(Filename)%(Extension)" />
     <Compile Include="../TheSandbox.Plugin/Installation/*.cs"
       Exclude="../TheSandbox.Plugin/Installation/DistributionInstallation.cs;../TheSandbox.Plugin/Installation/SharpHdiffPatchApplier.cs;../TheSandbox.Plugin/Installation/ITheSandboxGameInstallation.cs"

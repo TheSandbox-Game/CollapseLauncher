@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup Condition="'$(TheSandboxLauncherRestoreLockRoot)' != ''">
+    <_TheSandboxSourceLock Condition="'$(NuGetLockFilePath)' != ''">$(NuGetLockFilePath)</_TheSandboxSourceLock>
+    <_TheSandboxSourceLock Condition="'$(_TheSandboxSourceLock)' == '' and Exists('$(MSBuildProjectDirectory)/packages.$(MSBuildProjectName).lock.json')">$(MSBuildProjectDirectory)/packages.$(MSBuildProjectName).lock.json</_TheSandboxSourceLock>
+    <_TheSandboxSourceLock Condition="'$(_TheSandboxSourceLock)' == ''">$(MSBuildProjectDirectory)/packages.lock.json</_TheSandboxSourceLock>
+    <_TheSandboxSourceLock>$([System.IO.Path]::GetFullPath('$(_TheSandboxSourceLock)', '$(MSBuildProjectDirectory)'))</_TheSandboxSourceLock>
+    <_TheSandboxProjectPath>$([MSBuild]::MakeRelative('$(TheSandboxLauncherRestoreSourceRoot)', '$(MSBuildProjectFullPath)'))</_TheSandboxProjectPath>
+    <NuGetLockFilePath>$([System.IO.Path]::Combine('$(TheSandboxLauncherRestoreLockRoot)', '$(_TheSandboxProjectPath)', 'packages.lock.json'))</NuGetLockFilePath>
+  </PropertyGroup>
+
+  <Target Name="_TheSandboxSeedLauncherLockFile" BeforeTargets="_GenerateRestoreProjectSpec"
+          Condition="'$(TheSandboxLauncherRestoreLockRoot)' != ''">
+    <Error Condition="$([System.IO.Path]::IsPathRooted('$(_TheSandboxProjectPath)')) or $(_TheSandboxProjectPath.StartsWith('..\')) or $(_TheSandboxProjectPath.StartsWith('../'))"
+           Text="A launcher restore project lies outside the source root: $(MSBuildProjectFullPath)" />
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(NuGetLockFilePath)'))" />
+    <Copy SourceFiles="$(_TheSandboxSourceLock)" DestinationFiles="$(NuGetLockFilePath)"
+          Condition="Exists('$(_TheSandboxSourceLock)') and !Exists('$(NuGetLockFilePath)')" />
+  </Target>
+</Project>
