@@ -633,7 +633,7 @@ public sealed partial class HomePage
     {
         if (!LauncherProduct.IsTheSandbox)
         {
-            m_mainPage!.TryNavigateFrom(typeof(RepairPage));
+            await m_mainPage!.TryNavigateFrom(typeof(RepairPage));
             return;
         }
 

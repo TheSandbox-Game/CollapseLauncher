@@ -85,24 +85,40 @@ internal sealed class InstallationTransaction(string workspace,
         var receipt = await state.ReadReceiptAsync(token).ConfigureAwait(false);
         var previous = receipt?.Installation;
         Guid stageId = ValidateStage(state, staged);
-        var release = staged.Plan.Release;
-        FileManifest target = release.Files.Manifest;
-        ValidateVersion(previous, release.Publication.Checkpoint);
-        List<InstallationChange> changes = await PlanChangesAsync(state, stageId, staged, previous, token).ConfigureAwait(false);
-        var journal = new InstallationJournal(Guid.NewGuid(), stageId, receipt?.TransactionId, state.Root,
-            target.Release.ReleaseId, changes.AsReadOnly());
-        var installed = new InstalledInstallation(state.Root, journal.Id, target, release.Publication.Checkpoint);
-
-        await RunJournalAsync(state, journal, async () =>
+        try
         {
-            var final = await ManagedInstallation.VerifyAsync(state.Root, release.Files, token).ConfigureAwait(false);
-            if (!final.IsComplete) throw new InvalidDataException("The prepared files did not produce the verified installation.");
-            WindowsInstallationProcess.RequireStopped(state.Root);
-            using var permission = authorizeCommit == null ? null : await authorizeCommit(release, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            await state.WriteInstalledAsync(installed).ConfigureAwait(false);
-        }, token).ConfigureAwait(false);
-        return installed;
+            var release = staged.Plan.Release;
+            FileManifest target = release.Files.Manifest;
+            ValidateVersion(previous, release.Publication.Checkpoint);
+            List<InstallationChange> changes = await PlanChangesAsync(state, stageId, staged, previous, token).ConfigureAwait(false);
+            var journal = new InstallationJournal(Guid.NewGuid(), stageId, receipt?.TransactionId, state.Root,
+                target.Release.ReleaseId, changes.AsReadOnly());
+            var installed = new InstalledInstallation(state.Root, journal.Id, target, release.Publication.Checkpoint);
+
+            await RunJournalAsync(state, journal, async () =>
+            {
+                var final = await ManagedInstallation.VerifyAsync(state.Root, release.Files, token).ConfigureAwait(false);
+                if (!final.IsComplete) throw new InvalidDataException("The prepared files did not produce the verified installation.");
+                WindowsInstallationProcess.RequireStopped(state.Root);
+                using var permission = authorizeCommit == null ? null : await authorizeCommit(release, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                await state.WriteInstalledAsync(installed).ConfigureAwait(false);
+            }, token).ConfigureAwait(false);
+            return installed;
+        }
+        finally
+        {
+            try
+            {
+                // Recovery owns any staging directory referenced by the durable journal.
+                var active = await state.ReadJournalAsync(CancellationToken.None).ConfigureAwait(false);
+                if (active?.StageId != stageId) CleanStage(state, stageId);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Retain private files if their ownership cannot be checked.
+            }
+        }
     }
 
     internal async Task<InstallationUninstallResult> UninstallAsync(string gameRoot, CancellationToken token)
@@ -201,7 +217,7 @@ internal sealed class InstallationTransaction(string workspace,
             throw new InvalidDataException("Staged files conflict with the verified target manifest.");
 
         var result = new List<InstallationChange>();
-        foreach (ManifestFile file in target.Values)
+        foreach (ManifestFile file in prepared.Values)
         {
             token.ThrowIfCancellationRequested();
             var next = InstallationFileIdentity.From(file);
@@ -212,15 +228,12 @@ internal sealed class InstallationTransaction(string workspace,
                 if (configuration != null) continue;
             }
 
-            if (prepared.ContainsKey(file.Path))
-                await RequireIdentityAsync(state.Staged(stageId, file.Path), next, token).ConfigureAwait(false);
+            await RequireIdentityAsync(state.Staged(stageId, file.Path), next, token).ConfigureAwait(false);
 
             var current = await ObserveFileAsync(live, token).ConfigureAwait(false);
             if (current == next) continue;
             if (current is not null && (ManagedInstallation.IsClientConfiguration(file.Path) || !owned.ContainsKey(file.Path)))
                 throw new InvalidDataException($"A local file whose ownership could not be established conflicts with the release path {file.Path}.");
-            if (!prepared.ContainsKey(file.Path))
-                throw new InvalidDataException($"The target file changed after planning and requires staging {file.Path}.");
             result.Add(new InstallationChange(file.Path, current, next));
         }
 
@@ -291,6 +304,7 @@ internal sealed class InstallationTransaction(string workspace,
 
         CleanRollback(state, journal);
         state.ClearJournal();
+        TryCleanStage(state, journal.StageId);
         return true;
     }
 
@@ -384,11 +398,25 @@ internal sealed class InstallationTransaction(string workspace,
         {
             CleanRollback(state, journal);
             state.ClearJournal();
+            TryCleanStage(state, journal.StageId);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             // The installed receipt is the commit point. A later recovery retries cleanup only.
         }
+    }
+
+    private static void TryCleanStage(InstallationTransactionState state, Guid stage)
+    {
+        try { CleanStage(state, stage); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
+    }
+
+    private static void CleanStage(InstallationTransactionState state, Guid stage)
+    {
+        if (stage == Guid.Empty) return;
+        string directory = state.Operation(stage);
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
 
     private static long EstimateJournalBytes(IReadOnlyCollection<InstallationChange> changes) => FileManifest.MaxWireBytes * 2L + changes.Count * 1600L;

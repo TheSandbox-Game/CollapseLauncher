@@ -76,6 +76,7 @@ public sealed class ReleaseCommitAuthorizationTests
             await Assert.ThrowsAsync<InvalidDataException>(() =>
                 transaction.ApplyAsync(staged, default, client.AcquireCommitPermitAsync));
             Assert.False(File.Exists(Path.Combine(game, DistributionProduct.ClientExecutable)));
+            Assert.False(Directory.Exists(staged.OperationDirectory));
             Assert.Equal("player", await File.ReadAllTextAsync(local));
             Assert.Null(await transaction.ReadInstalledAsync(game, default));
         }
@@ -112,6 +113,7 @@ public sealed class ReleaseCommitAuthorizationTests
             var transaction = new InstallationTransaction(workspace);
             var staged = await new InstallationStager(transport, workspace).StageAsync(plan, default);
             await transaction.ApplyAsync(staged, default, client.AcquireCommitPermitAsync);
+            Assert.False(Directory.Exists(staged.OperationDirectory));
             var result = await ManagedInstallation.VerifyAsync(game, release.Files, default);
             Assert.True(result.IsComplete);
             Assert.Equal(ManagedFileState.PreservedConfiguration, Assert.Single(result.Files, f => f.File.Path == "auth.json").State);

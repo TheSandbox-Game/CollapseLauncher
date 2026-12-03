@@ -33,25 +33,49 @@ internal static class ManagedInstallation
     }
 
     internal static async Task<InstallationVerification> VerifyManifestAsync(string directory, FileManifest manifest,
-        CancellationToken token, IProgress<ManagedVerificationProgress>? progress = null, bool hashChangedSizeFiles = false)
+        CancellationToken token, IProgress<ManagedVerificationProgress>? progress = null, bool hashChangedSizeFiles = false,
+        InstallationVerification? observations = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         token.ThrowIfCancellationRequested();
         manifest.Validate();
         string root = ManagedInstallationPath.ValidateRoot(directory);
         var checks = new ManagedFileVerification[manifest.Files.Count];
+        if (observations != null && !string.Equals(root, observations.RootPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The installation scans use different roots.");
+        var observed = observations?.Files.ToDictionary(file => file.File.Path, StringComparer.OrdinalIgnoreCase);
 
         for (int index = 0; index < checks.Length; index++)
         {
             token.ThrowIfCancellationRequested();
             ManifestFile file = manifest.Files[index];
-            string path = ManagedInstallationPath.ResolveFileUnderValidatedRoot(root, file.Path);
-            checks[index] = await VerifyFileAsync(path, file, hashChangedSizeFiles, token).ConfigureAwait(false);
+            if (observed != null && observed.TryGetValue(file.Path, out var previous) &&
+                previous.File.Path == file.Path && ReuseObservation(previous, file) is { } result)
+            {
+                checks[index] = result;
+            }
+            else
+            {
+                string path = ManagedInstallationPath.ResolveFileUnderValidatedRoot(root, file.Path);
+                checks[index] = await VerifyFileAsync(path, file, hashChangedSizeFiles, token).ConfigureAwait(false);
+            }
             progress?.Report(new ManagedVerificationProgress(index + 1, checks.Length, file.Path));
         }
 
         token.ThrowIfCancellationRequested();
         return new InstallationVerification(root, Array.AsReadOnly(checks));
+    }
+
+    private static ManagedFileVerification? ReuseObservation(ManagedFileVerification previous, ManifestFile file)
+    {
+        if (previous.State is ManagedFileState.Missing or ManagedFileState.PreservedConfiguration)
+            return previous with { File = file };
+        if (previous.LocalSha256 == null)
+            return null;
+
+        var state = previous.LocalSize == file.Size && previous.LocalSha256 == file.Sha256
+            ? ManagedFileState.Verified : ManagedFileState.Changed;
+        return new ManagedFileVerification(file, state, previous.LocalSize, previous.LocalSha256);
     }
 
     private static async Task<ManagedFileVerification> VerifyFileAsync(string path, ManifestFile file, bool hashChangedSizeFiles,

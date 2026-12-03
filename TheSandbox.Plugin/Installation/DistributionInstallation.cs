@@ -143,9 +143,11 @@ internal sealed class DistributionInstallation : IDisposable
     {
         var installed = await transaction.ReadInstalledAsync(root, token).ConfigureAwait(false);
         var release = await client.GetReleaseAsync(token).ConfigureAwait(false);
-        var target = await ManagedInstallation.VerifyAsync(root, release.Files, token).ConfigureAwait(false);
+        var target = await ManagedInstallation.VerifyAsync(root, release.Files, token,
+            hashChangedSizeFiles: installed != null).ConfigureAwait(false);
         var previous = installed == null ? null : installed.Manifest.Release.ReleaseId == release.Files.Manifest.Release.ReleaseId
-            ? target : await ManagedInstallation.VerifyManifestAsync(root, installed.Manifest, token).ConfigureAwait(false);
+            ? target : await ManagedInstallation.VerifyManifestAsync(root, installed.Manifest, token, observations: target)
+                .ConfigureAwait(false);
         return (InstallationPlanner.Create(release, target, previous, patcher), installed);
     }
 
