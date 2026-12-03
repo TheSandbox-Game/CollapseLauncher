@@ -34,6 +34,12 @@ namespace CollapseLauncher.Extension
 
             DefaultProcessImpl     procDefault = new(logger);
             WindowsVelopackLocator locator     = new(procDefault, logger);
+            if (LauncherProduct.IsTheSandbox)
+            {
+                VelopackApp.Build().SetAutoApplyOnStartup(false).SetLocator(locator).SetLogger(logger).Run();
+                return;
+            }
+
             // HACK: Always ensure to set the AUMID field null so it won't
             //       set the AUMID to its own.
             locator.GetLocatorAumidField() = null;
@@ -221,6 +227,8 @@ namespace CollapseLauncher.Extension
 
         internal static void GenerateVelopackMetadata(string aumid)
         {
+            if (LauncherProduct.IsTheSandbox) return;
+
             const string xmlTemplate = """
                                        <?xml version="1.0" encoding="utf-8"?>
                                        <package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">

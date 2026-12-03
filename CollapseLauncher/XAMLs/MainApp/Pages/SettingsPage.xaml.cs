@@ -414,7 +414,6 @@ namespace CollapseLauncher.Pages
                 ButtonLinkDiscordCollapse.Visibility = Visibility.Collapsed;
                 ButtonLinkDiscordArmada.Visibility = Visibility.Collapsed;
                 ButtonLinkDiscordHi3.Visibility = Visibility.Collapsed;
-                CheckUpdateBtn.Visibility = Visibility.Collapsed;
                 ForceUpdateBtn.Visibility = Visibility.Collapsed;
                 ChangeReleaseBtn.Visibility = Visibility.Collapsed;
                 OpenChangelogBtn.Visibility = Visibility.Collapsed;
@@ -568,6 +567,7 @@ namespace CollapseLauncher.Pages
 
         private async void ForceUpdate(object sender, RoutedEventArgs e)
         {
+            if (LauncherProduct.IsTheSandbox) return;
             string channelName = IsPreview ? "Preview" : "Stable";
             if (ContentDialogResult.Primary != await Dialog_ForceUpdateOnChannel(channelName))
             {
@@ -579,6 +579,7 @@ namespace CollapseLauncher.Pages
 
         private async void ChangeRelease(object sender, RoutedEventArgs e)
         {
+            if (LauncherProduct.IsTheSandbox) return;
             string channelName = IsPreview ? "Stable" : "Preview";
             if (ContentDialogResult.Primary != await Dialog_ChangeReleaseToChannel(channelName))
             {

@@ -1,10 +1,12 @@
 ﻿using CollapseLauncher.Helper;
 using CollapseLauncher.Helper.StreamUtility;
 using CollapseLauncher.Helper.Update;
+using CollapseLauncher.Statics;
 using CommunityToolkit.Labs.WinUI.Labs.MarkdownTextBlock;
 using Hi3Helper.Log;
 using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.SentryHelper;
+using Hi3Helper.Shared.Region;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
@@ -19,12 +21,15 @@ using static Hi3Helper.Shared.Region.LauncherConfig;
 // ReSharper disable AsyncVoidMethod
 // ReSharper disable StringLiteralTypo
 
+#nullable enable annotations
+
 namespace CollapseLauncher.Pages
 {
     public sealed partial class UpdatePage : Page
     {
         private readonly CancellationTokenSource _tokenSource    = new();
         private readonly MarkdownConfig          _markdownConfig = new();
+        private CancellationTokenSource? _theSandboxDownload;
 
         public UpdatePage()
         {
@@ -33,7 +38,12 @@ namespace CollapseLauncher.Pages
             Unloaded += UpdatePage_Unloaded;
         }
 
-        private static void UpdatePage_Unloaded(object sender, RoutedEventArgs e) => ChangeTitleDragArea.Change(DragAreaTemplate.Default);
+        private void UpdatePage_Unloaded(object sender, RoutedEventArgs e)
+        {
+            _theSandboxDownload?.Cancel();
+            if (LauncherProduct.IsTheSandbox) _tokenSource.Cancel();
+            ChangeTitleDragArea.Change(DragAreaTemplate.Default);
+        }
 
         private async void LoadedAsyncRoutine(object sender, RoutedEventArgs e)
         {
@@ -85,6 +95,7 @@ namespace CollapseLauncher.Pages
                     {
                         case ContentDialogResult.Primary:
                             await _StartUpdateRoutine();
+                            if (LauncherProduct.IsTheSandbox) return;
                             break;
                         case ContentDialogResult.None:
                             CancelUpdateCountdownBox.Visibility = Visibility.Collapsed;
@@ -92,6 +103,11 @@ namespace CollapseLauncher.Pages
                             UpdateBox.Visibility = Visibility.Visible;
                             return;
                         case ContentDialogResult.Secondary:
+                            if (LauncherProduct.IsTheSandbox)
+                            {
+                                RemindMeClick(new Button(), new RoutedEventArgs());
+                                return;
+                            }
                             break;
                         default:
                             throw new ArgumentOutOfRangeException();
@@ -128,6 +144,12 @@ namespace CollapseLauncher.Pages
 
         private async Task GetUpdateInformation()
         {
+            if (LauncherProduct.IsTheSandbox)
+            {
+                await ApplyTheSandboxUpdateAsync();
+                return;
+            }
+
             string channelName = IsPreview ? "Preview" : "Stable";
 
             Updater updater = new Updater(channelName.ToLower());
@@ -142,6 +164,30 @@ namespace CollapseLauncher.Pages
                 return;
             }
             await updater.FinishUpdate();
+        }
+
+        private async Task ApplyTheSandboxUpdateAsync()
+        {
+            using var updater = LauncherUpdateHelper.OpenTheSandboxUpdater();
+            if (updater == null || LauncherUpdateHelper.TheSandboxRelease is not { } release)
+            {
+                RemindMeClick(new Button(), new RoutedEventArgs());
+                return;
+            }
+
+            if (_theSandboxDownload != null) return;
+            using var cancellation = new CancellationTokenSource();
+            _theSandboxDownload = cancellation;
+            try
+            {
+                string? gameDirectory = GamePropertyVault.GetCurrentGameProperty().GameVersion?.GameDirPath;
+                await updater.ApplyAsync(release, percent => DispatcherQueue?.TryEnqueue(() =>
+                {
+                    progressBar.IsIndeterminate = false;
+                    progressBar.Value = percent;
+                }), cancellation.Token, gameDirectory, AppGameFolder, AppDataFolder);
+            }
+            finally { _theSandboxDownload = null; }
         }
 
         private async Task WaitForCountdown()
@@ -159,6 +205,12 @@ namespace CollapseLauncher.Pages
 
         private async Task GetReleaseNote()
         {
+            if (LauncherProduct.IsTheSandbox)
+            {
+                ReleaseNotesBox.Text = LauncherUpdateHelper.TheSandboxRelease?.Notes ?? "";
+                return;
+            }
+
             ReleaseNotesBox.Text = Locale.Current.Lang?._UpdatePage?.LoadingRelease ?? "";
 
             try

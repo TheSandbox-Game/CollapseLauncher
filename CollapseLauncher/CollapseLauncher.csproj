@@ -74,6 +74,11 @@
         <Manifest Include="$(ApplicationManifest)" />
     </ItemGroup>
 
+    <ItemGroup Condition="'$(TheSandboxProduct)' == 'true'">
+        <AssemblyMetadata Include="TheSandboxLauncherUpdateFeed" Value="$(TheSandboxLauncherUpdateFeed)" />
+        <AssemblyMetadata Include="TheSandboxLauncherUpdatePublicKey" Value="$(TheSandboxLauncherUpdatePublicKey)" />
+    </ItemGroup>
+
     <ItemGroup>
         <Compile Include="..\TheSandbox.Plugin\Authentication\*.cs" Link="TheSandbox\Authentication\%(Filename)%(Extension)" />
         <Compile Include="..\TheSandbox.Plugin\Launch\*.cs" Link="TheSandbox\Launch\%(Filename)%(Extension)" />

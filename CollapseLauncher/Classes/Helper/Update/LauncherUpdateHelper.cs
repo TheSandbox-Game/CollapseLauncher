@@ -7,6 +7,10 @@ using Hi3Helper.Shared.Region;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Velopack;
 using Velopack.Locators;
@@ -22,6 +26,7 @@ namespace CollapseLauncher.Helper.Update
     internal static class LauncherUpdateHelper
     {
         internal static AppUpdateVersionProp? AppUpdateVersionProp;
+        internal static TheSandboxLauncherUpdateManifest? TheSandboxRelease { get; private set; }
         private static  bool                  _isLauncherUpdateAvailable;
 
         internal static GameVersion? LauncherCurrentVersion => field ??= LauncherConfig.AppCurrentVersionString;
@@ -48,9 +53,8 @@ namespace CollapseLauncher.Helper.Update
 
         internal static async Task<bool> IsUpdateAvailable(bool isForceCheckUpdate = false)
         {
-            // The product update feed is configured in the Velopack integration.
             if (LauncherProduct.IsTheSandbox)
-                return false;
+                return await CheckTheSandboxUpdateAsync(isForceCheckUpdate);
 
             string updateChannel = LauncherConfig.IsPreview ? "preview" : "stable";
 
@@ -110,6 +114,33 @@ namespace CollapseLauncher.Helper.Update
             string             relativePath = updateChannel.CombineURLFromString("fileindex.json");
             await using Stream ms           = await FallbackCDNUtil.TryGetCDNFallbackStream(relativePath);
             return await ms.DeserializeAsync(AppUpdateVersionPropJsonContext.Default.AppUpdateVersionProp);
+        }
+
+        internal static TheSandboxLauncherUpdate? OpenTheSandboxUpdater() => TheSandboxLauncherUpdate.TryOpen(
+            ILoggerHelper.GetILogger("TheSandbox Launcher Update").ToVelopackLogger());
+
+        private static async Task<bool> CheckTheSandboxUpdateAsync(bool forceCheck)
+        {
+            try
+            {
+                using var updater = OpenTheSandboxUpdater();
+                TheSandboxRelease = updater == null ? null : await updater.CheckAsync(CancellationToken.None);
+                if (TheSandboxRelease is not { } release) return false;
+
+                AppUpdateVersionProp = new AppUpdateVersionProp
+                {
+                    VersionString = release.Version.ToString(3),
+                    UnixTime = release.PublishedAt.ToUnixTimeSeconds()
+                };
+                return forceCheck || LauncherConfig.GetAppConfigValue("DontAskUpdate").ToBoolNullable() != true;
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or HttpRequestException or JsonException
+                or CryptographicException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                TheSandboxRelease = null;
+                Logger.WriteLine($"TheSandbox Launcher update check unavailable ({error.GetType().Name}).", LogType.Warning, true);
+                return false;
+            }
         }
     }
 }
