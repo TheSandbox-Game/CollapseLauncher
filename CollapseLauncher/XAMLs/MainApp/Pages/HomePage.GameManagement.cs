@@ -4,12 +4,15 @@ using CollapseLauncher.Helper;
 using CollapseLauncher.Helper.Animation;
 using CollapseLauncher.Helper.Metadata;
 using CollapseLauncher.InstallManager.Base;
+using CollapseLauncher.Plugins;
+using TheSandbox.Plugin.Installation;
 using CollapseLauncher.XAMLs.Theme.ContentDialog;
 using CollapseLauncher.XAMLs.Theme.CustomControls;
 using CommunityToolkit.WinUI.Animations;
 using Hi3Helper.Log;
 using Hi3Helper.SentryHelper;
 using Hi3Helper.Shared.ClassStruct;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.Win32.FileDialogCOM;
 using Hi3Helper.Win32.ManagedTools;
 using Microsoft.UI.Composition;
@@ -339,7 +342,9 @@ public sealed partial class HomePage
                 return;
             }
 
-            await CurrentGameProperty.GameInstall.StartPackageInstallation();
+            _canPauseTheSandboxInstallation = LauncherProduct.IsTheSandbox;
+            try { await CurrentGameProperty.GameInstall.StartPackageInstallation(); }
+            finally { _canPauseTheSandboxInstallation = false; }
             CurrentGameProperty.GameInstall.ApplyGameConfig(true);
             PostInstallProcedure();
 
@@ -525,8 +530,43 @@ public sealed partial class HomePage
         SophonProgressTimeLeft.Text = string.Format(Locale.Current.Lang?._Misc?.TimeRemainHMSFormat ?? "", e.ProgressAllTimeLeft);
     }
 
-    private void CancelInstallationProcedure(object sender, RoutedEventArgs e)
+    private static string _pausedTheSandboxDirectory;
+    private bool _canPauseTheSandboxInstallation;
+
+    private void ResumeTheSandboxInstallation(object sender, RoutedEventArgs e)
     {
+        if (!LauncherProduct.IsTheSandbox || string.IsNullOrEmpty(_pausedTheSandboxDirectory) ||
+            !string.Equals(GameDirPath, _pausedTheSandboxDirectory, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _pausedTheSandboxDirectory = null;
+        ResumeDownloadBtn.Visibility = Visibility.Collapsed;
+        UpdateGameDialog(sender, e);
+    }
+
+    private async void CancelInstallationProcedure(object sender, RoutedEventArgs e)
+    {
+        if (LauncherProduct.IsTheSandbox && _canPauseTheSandboxInstallation)
+        {
+            bool russian = Locale.Current.Lang.LanguageID.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+            CancelDownloadBtn.IsEnabled = false;
+            try
+            {
+                var choice = await SpawnDialog(russian ? "Загрузка TheSandbox" : "TheSandbox download",
+                    russian ? "Приостановите загрузку или отмените текущую операцию." :
+                        "Pause the download or cancel the current operation.", Content,
+                    russian ? "Назад" : "Back", russian ? "Приостановить" : "Pause",
+                    russian ? "Отменить загрузку" : "Cancel download", ContentDialogButton.Primary);
+                if (!_canPauseTheSandboxInstallation || choice is not (ContentDialogResult.Primary or ContentDialogResult.Secondary))
+                    return;
+
+                _pausedTheSandboxDirectory = choice == ContentDialogResult.Primary ? GameDirPath : null;
+                CurrentGameProperty.GameInstall?.CancelRoutine();
+            }
+            finally { CancelDownloadBtn.IsEnabled = true; }
+            return;
+        }
+
         switch (GameInstallationState)
         {
             case GameInstallStateEnum.NeedsUpdate:
@@ -589,9 +629,40 @@ public sealed partial class HomePage
     #endregion
 
     #region Game Management Buttons
-    private void RepairGameButton_Click(object sender, RoutedEventArgs e)
+    private async void RepairGameButton_Click(object sender, RoutedEventArgs e)
     {
-        m_mainPage!.TryNavigateFrom(typeof(RepairPage));
+        if (!LauncherProduct.IsTheSandbox)
+        {
+            m_mainPage!.TryNavigateFrom(typeof(RepairPage));
+            return;
+        }
+
+        if (CurrentGameProperty.GameVersion?.GamePreset is not PluginPresetConfigWrapper
+            { PluginGameManager: ITheSandboxGameInstallation installation } || CurrentGameProperty.IsGameRunning)
+            return;
+
+        RepairGameButton.IsEnabled = false;
+        bool russian = Locale.Current.Lang.LanguageID.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            int damaged = await TheSandboxInstallationUi.VerifyAsync(installation, PageToken.Token);
+            if (damaged == 0)
+            {
+                await SpawnDialog(russian ? "Проверка файлов" : "Verify files",
+                    russian ? "Все управляемые файлы прошли проверку." : "All managed files passed verification.",
+                    Content, Locale.Current.Lang?._Misc?.Close, defaultButton: ContentDialogButton.Close);
+                return;
+            }
+
+            var action = await SpawnDialog(russian ? "Восстановление файлов" : "Repair files",
+                russian ? $"Файлы для восстановления — {damaged}" : $"Files to repair — {damaged}",
+                Content, Locale.Current.Lang?._Misc?.Close, primaryText: russian ? "Восстановить" : "Repair");
+            if (action == ContentDialogResult.Primary)
+                UpdateGameDialog(sender, e);
+        }
+        catch (OperationCanceledException) when (PageToken.Token.IsCancellationRequested) { }
+        catch (Exception error) { ErrorSender.SendException(error); }
+        finally { RepairGameButton.IsEnabled = true; }
     }
 
     private async void UninstallGameButton_Click(object sender, RoutedEventArgs e)
@@ -684,8 +755,16 @@ public sealed partial class HomePage
         Visibility repairGameButtonVisible = CurrentGameProperty.GameVersion?.GamePreset.IsRepairEnabled ?? false ?
             Visibility.Visible : Visibility.Collapsed;
 
+        if (LauncherProduct.IsTheSandbox && CurrentGameProperty.GameVersion?.GamePreset is PluginPresetConfigWrapper
+            { PluginGameManager: ITheSandboxGameInstallation installation } && TheSandboxInstallationUi.IsConfigured(installation))
+            repairGameButtonVisible = Visibility.Visible;
+
         if (CurrentGameProperty.GameVersion?.GameType == GameNameType.Genshin) OpenCacheFolderButton.Visibility = Visibility.Collapsed;
         GameInstallationState = await CurrentGameProperty.GameVersion!.GetGameState();
+        bool paused = LauncherProduct.IsTheSandbox && !string.IsNullOrEmpty(_pausedTheSandboxDirectory) &&
+            string.Equals(GameDirPath, _pausedTheSandboxDirectory, StringComparison.OrdinalIgnoreCase);
+        if (LauncherProduct.IsTheSandbox)
+            ResumeDownloadBtn.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
 
         switch (GameInstallationState)
         {
@@ -732,6 +811,13 @@ public sealed partial class HomePage
                 MoveGameLocationButton.Visibility    = Visibility.Collapsed;
             }
                 break;
+        }
+
+        if (paused)
+        {
+            InstallGameBtn.Visibility = Visibility.Collapsed;
+            UpdateGameBtn.Visibility = Visibility.Collapsed;
+            StartGameBtn.Visibility = Visibility.Collapsed;
         }
 
         if (CurrentGameProperty.GameInstall?.IsRunning ?? false)
@@ -829,7 +915,9 @@ public sealed partial class HomePage
                 return;
             }
 
-            await CurrentGameProperty.GameInstall.StartPackageInstallation();
+            _canPauseTheSandboxInstallation = LauncherProduct.IsTheSandbox;
+            try { await CurrentGameProperty.GameInstall.StartPackageInstallation(); }
+            finally { _canPauseTheSandboxInstallation = false; }
             CurrentGameProperty.GameInstall.ApplyGameConfig(true);
             PostInstallProcedure();
 

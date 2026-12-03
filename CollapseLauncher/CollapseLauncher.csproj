@@ -80,6 +80,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\TheSandbox.Plugin\Installation\ITheSandboxGameInstallation.cs" Link="TheSandbox\Installation\ITheSandboxGameInstallation.cs" />
         <Compile Include="..\TheSandbox.Plugin\Authentication\*.cs" Link="TheSandbox\Authentication\%(Filename)%(Extension)" />
         <Compile Include="..\TheSandbox.Plugin\Launch\*.cs" Link="TheSandbox\Launch\%(Filename)%(Extension)" />
     </ItemGroup>

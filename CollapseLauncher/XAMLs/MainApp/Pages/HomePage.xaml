@@ -3056,6 +3056,7 @@
                         </Grid>
                     </Button>
                     <Button x:Name="ResumeDownloadBtn"
+                            Click="ResumeTheSandboxInstallation"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch"

@@ -30,6 +30,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using TheSandbox.Plugin.Launch;
+using TheSandbox.Plugin.Installation;
 using static CollapseLauncher.InnerLauncherConfig;
 using static Hi3Helper.Data.ConverterTool;
 using static Hi3Helper.Shared.Region.LauncherConfig;
@@ -121,8 +122,15 @@ public partial class HomePage
                         return;
                     }
 
-                    LauncherGameStart launch = LauncherGameProcess.Start(exePath,
-                        TheSandboxLauncherAccount.ReadySession, PageToken.Token, additionalArguments, workingDir);
+                    LauncherGameStart launch;
+                    using (var lease = _gamePreset is PluginPresetConfigWrapper
+                        { PluginGameManager: ITheSandboxGameInstallation installation }
+                        ? await TheSandboxInstallationUi.PrepareLaunchAsync(installation, GameDirPath, PageToken.Token)
+                        : null)
+                    {
+                        launch = LauncherGameProcess.Start(exePath,
+                            TheSandboxLauncherAccount.ReadySession, PageToken.Token, additionalArguments, workingDir);
+                    }
                     proc = launch.Game;
                     theSandboxProcessExit = TrackTheSandboxGameAsync(launch);
                 }
@@ -211,6 +219,15 @@ public partial class HomePage
 
             // Run game process watcher
             await CheckRunningGameInstance(_gamePreset, PageToken.Token);
+        }
+        catch (OperationCanceledException) when (isTheSandbox && PageToken.Token.IsCancellationRequested)
+        {
+            IsSkippingUpdateCheck = false;
+        }
+        catch (Exception ex) when (isTheSandbox && ex is (IOException or InvalidOperationException or UnauthorizedAccessException))
+        {
+            ErrorSender.SendException(ex);
+            IsSkippingUpdateCheck = false;
         }
         catch (Win32Exception ex)
         {

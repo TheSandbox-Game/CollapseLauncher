@@ -5,29 +5,17 @@ using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.Plugin.Core.Management.Api;
 using Hi3Helper.Plugin.Core.Utility;
 using TheSandbox.Plugin.News;
+using TheSandbox.Plugin.Installation;
 
 namespace TheSandbox.Plugin;
 
-internal interface IDistributionSource
-{
-    Task<long> GetSizeAsync(string directory, GameInstallerKind kind, bool alreadyDownloaded, CancellationToken token);
-
-    Task ApplyAsync(string directory, GameInstallerKind kind, InstallProgressDelegate? progress,
-        InstallProgressStateDelegate? progressState, CancellationToken token);
-
-    Task UninstallAsync(string directory, CancellationToken token);
-
-    Task DownloadAssetAsync(string url, Stream target, ReadOnlyMemory<byte> checksum,
-        PluginFiles.FileReadProgressDelegate? progress, CancellationToken token);
-}
-
 internal static class DistributionAvailability
 {
-    internal static IDistributionSource Require(IDistributionSource? distribution, CancellationToken token)
+    internal static DistributionInstallation Require(Lazy<DistributionInstallation?> distribution, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (distribution is not null)
-            return distribution;
+        if (distribution.Value is { } source)
+            return source;
 
         bool russian = SharedStatic.PluginLocaleCode.StartsWith("ru", StringComparison.OrdinalIgnoreCase);
         throw new InvalidOperationException(russian
@@ -37,7 +25,7 @@ internal static class DistributionAvailability
 }
 
 [GeneratedComClass]
-internal sealed partial class TheSandboxGameInstaller(IGameManager manager, IDistributionSource? distribution)
+internal sealed partial class TheSandboxGameInstaller(LocalGameManager manager, Lazy<DistributionInstallation?> distribution)
     : GameInstallerBase(manager), IGameUninstaller
 {
     protected override Task<int> InitAsync(CancellationToken token) =>
@@ -52,7 +40,9 @@ internal sealed partial class TheSandboxGameInstaller(IGameManager manager, IDis
     private async Task<long> GetSizeAsync(GameInstallerKind kind, bool alreadyDownloaded, CancellationToken token)
     {
         var source = DistributionAvailability.Require(distribution, token);
-        return await source.GetSizeAsync(EnsureAndGetGamePath(), kind, alreadyDownloaded, token).ConfigureAwait(false);
+        if (kind is not (GameInstallerKind.Install or GameInstallerKind.Update))
+            throw new NotSupportedException("TheSandbox does not offer a preload.");
+        return alreadyDownloaded ? 0 : await source.EstimateSizeAsync(EnsureAndGetGamePath(), token).ConfigureAwait(false);
     }
 
     protected override Task StartInstallAsyncInner(InstallProgressDelegate? progress, InstallProgressStateDelegate? state,
@@ -69,19 +59,21 @@ internal sealed partial class TheSandboxGameInstaller(IGameManager manager, IDis
     {
         var source = DistributionAvailability.Require(distribution, token);
         await source.ApplyAsync(EnsureAndGetGamePath(), kind, progress, state, token).ConfigureAwait(false);
+        manager.InvalidateDistributionStatus();
     }
 
     protected override async Task UninstallAsyncInner(CancellationToken token)
     {
         var source = DistributionAvailability.Require(distribution, token);
         await source.UninstallAsync(EnsureAndGetGamePath(), token).ConfigureAwait(false);
+        manager.InvalidateDistributionStatus();
     }
 
     public override void Dispose() => IsDisposed = true;
 }
 
 [GeneratedComClass]
-internal sealed partial class TheSandboxLauncherApi(IDistributionSource? distribution)
+internal sealed partial class TheSandboxLauncherApi
     : LauncherApiBase, ILauncherApiMedia, ILauncherApiNews
 {
     private readonly Lazy<LauncherNewsFeed?> _news = new(CreateNewsFeed);
@@ -154,10 +146,8 @@ internal sealed partial class TheSandboxLauncherApi(IDistributionSource? distrib
     {
         await using (target.ConfigureAwait(false))
         {
-            var source = DistributionAvailability.Require(distribution, token);
-            byte[] expectedChecksum = checksum.AsSpan().ToArray();
-            await source.DownloadAssetAsync(url, target, expectedChecksum, progress, token).ConfigureAwait(false);
-            await target.FlushAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            throw new NotSupportedException("News media is delivered through the verified news cache.");
         }
     }
 }

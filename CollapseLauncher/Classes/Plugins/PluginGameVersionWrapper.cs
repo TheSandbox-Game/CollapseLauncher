@@ -8,10 +8,13 @@ using Hi3Helper.Plugin.Core;
 using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.Plugin.Core.Utility;
 using Hi3Helper.Shared.ClassStruct;
+using Hi3Helper.Shared.Region;
 using Microsoft.UI.Xaml;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Threading;
+using TheSandbox.Plugin.Installation;
 
 #nullable enable
 namespace CollapseLauncher.Plugins;
@@ -121,28 +124,34 @@ internal class PluginGameVersionWrapper : GameVersionBase, IGameVersion
     public override List<HypPluginPackageInfo> GetGamePluginZip() => [];
 
     // ReSharper disable ConvertIfStatementToReturnStatement
-    ValueTask<GameInstallStateEnum> IGameVersion.GetGameState()
+    async ValueTask<GameInstallStateEnum> IGameVersion.GetGameState()
     {
+        if (LauncherProduct.IsTheSandbox && _pluginGameManager is ITheSandboxGameInstallation installation)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { await TheSandboxInstallationUi.RefreshAsync(installation, timeout.Token); }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+        }
         _pluginGameManager.IsGameHasPreload(out bool isHavePreload);
         _pluginGameManager.IsGameInstalled(out bool isGameInstalled);
         _pluginGameManager.IsGameHasUpdate(out bool isGameNeedsUpdate);
 
         if (isGameInstalled && isHavePreload)
         {
-            return ValueTask.FromResult(GameInstallStateEnum.InstalledHavePreload);
+            return GameInstallStateEnum.InstalledHavePreload;
         }
 
         if (isGameNeedsUpdate)
         {
-            return ValueTask.FromResult(GameInstallStateEnum.NeedsUpdate);
+            return GameInstallStateEnum.NeedsUpdate;
         }
 
         if (isGameInstalled)
         {
-            return ValueTask.FromResult(GameInstallStateEnum.Installed);
+            return GameInstallStateEnum.Installed;
         }
 
-        return ValueTask.FromResult(GameInstallStateEnum.NotInstalled);
+        return GameInstallStateEnum.NotInstalled;
     }
     // ReSharper enable ConvertIfStatementToReturnStatement
 

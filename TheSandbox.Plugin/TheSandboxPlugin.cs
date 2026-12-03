@@ -6,6 +6,7 @@ using Hi3Helper.Plugin.Core.Management;
 using Hi3Helper.Plugin.Core.Management.Api;
 using Hi3Helper.Plugin.Core.Management.PresetConfig;
 using Hi3Helper.Plugin.Core.Update;
+using TheSandbox.Plugin.Installation;
 
 namespace TheSandbox.Plugin;
 
@@ -29,7 +30,7 @@ internal sealed class PluginExports : SharedStaticV1Ext<PluginExports>
 [GeneratedComClass]
 internal sealed partial class TheSandboxPlugin : PluginBase
 {
-    private readonly TheSandboxPresetConfig _preset = new(distribution: null);
+    private readonly TheSandboxPresetConfig _preset = new();
 
     public TheSandboxPlugin() { }
 
@@ -56,11 +57,14 @@ internal sealed partial class TheSandboxPresetConfig : PluginPresetConfigBase
 {
     internal const string Title = "TheSandbox";
 
-    public TheSandboxPresetConfig(IDistributionSource? distribution)
+    private readonly Lazy<DistributionInstallation?> distribution = new(DistributionInstallation.Open);
+
+    public TheSandboxPresetConfig()
     {
-        GameManager = new LocalGameManager();
-        GameInstaller = new TheSandboxGameInstaller(GameManager, distribution);
-        var launcherApi = new TheSandboxLauncherApi(distribution);
+        var manager = new LocalGameManager(distribution);
+        GameManager = manager;
+        GameInstaller = new TheSandboxGameInstaller(manager, distribution);
+        var launcherApi = new TheSandboxLauncherApi();
         LauncherApiMedia = launcherApi;
         LauncherApiNews = launcherApi;
     }
@@ -100,6 +104,7 @@ internal sealed partial class TheSandboxPresetConfig : PluginPresetConfigBase
 
             GameInstaller?.Free();
             GameInstaller = null;
+            if (distribution.IsValueCreated) distribution.Value?.Dispose();
             base.Dispose();
         }
     }
