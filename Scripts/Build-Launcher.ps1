@@ -61,7 +61,9 @@ $hasWorker = Test-Path -LiteralPath $workerProject -PathType Leaf
 if (-not $Fixture -and -not $hasWorker) {
     throw 'Для распространяемого комплекта требуется проверенный Launcher Update Worker. Используйте профиль Fixture для сборочной проверки.'
 }
-$work = Resolve-LauncherBuildPath $buildRoot (Join-Path '.launcher-work' ($Version + '-' + [Guid]::NewGuid().ToString('N')))
+$runId = [Guid]::NewGuid().ToString('N').Substring(0, 16)
+# WinUI's XAML compiler still opens intermediate assemblies with a Windows path-length limit.
+$work = Resolve-LauncherBuildPath $buildRoot (Join-Path '.launcher-work' $runId)
 $tools = Resolve-LauncherBuildPath $buildRoot '.launcher-tools'
 $cache = if ($NuGetPackages) { Resolve-LauncherBuildPath $buildRoot $NuGetPackages } else { Join-Path $tools 'nuget' }
 $prepared = Join-Path $work 'Delivery'
@@ -112,7 +114,7 @@ try {
         "-p:TheSandboxLauncherRestoreLockRoot=$(Join-Path $work 'PluginLocks')",
         "-p:TheSandboxDistributionPublicKey=$DistributionPublicKey") + $common) (Join-Path $logs 'Plugin.log')
     Invoke-LauncherTool $Dotnet (@('publish', $launcherProject, '-c', 'Publish', '-r', 'win-x64', '--output', $app,
-        '--artifacts-path', (Join-Path $work 'LauncherArtifacts'), "-p:Version=$Version", '-p:PublishTrimmed=false',
+        '--artifacts-path', (Join-Path $work 'app'), "-p:Version=$Version", '-p:PublishTrimmed=false',
         "-p:TheSandboxLauncherRestoreLockRoot=$(Join-Path $work 'LauncherLocks')",
         "-p:TheSandboxDistributionOrigin=$distribution", "-p:TheSandboxDistributionPublicKey=$DistributionPublicKey",
         "-p:TheSandboxLauncherUpdateFeed=$feed", "-p:TheSandboxLauncherUpdatePublicKey=$UpdatePublicKey") + $common) (Join-Path $logs 'Launcher.log')
