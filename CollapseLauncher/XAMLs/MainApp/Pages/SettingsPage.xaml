@@ -1990,16 +1990,19 @@
                                           OffContent="{x:Bind helper:Locale.Current.Lang._Misc.Disabled, Mode=OneWay}"
                                           OnContent="{x:Bind helper:Locale.Current.Lang._Misc.Enabled, Mode=OneWay}"
                                           ToolTipService.ToolTip="{x:Bind helper:Locale.Current.Lang._SettingsPage.SophonPredownPerfMode_Tooltip, Mode=OneWay}" />
-                            <TextBlock Margin="0,16,0,8"
+                            <TextBlock Visibility="{x:Bind UpstreamSettingsVisibility, Mode=OneTime}"
+                                       Margin="0,16,0,8"
                                        Style="{ThemeResource SubtitleTextBlockStyle}"
                                        Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.Database_Title, Mode=OneWay}" />
                             <ToggleSwitch x:Name="DbToggle"
+                                          Visibility="{x:Bind UpstreamSettingsVisibility, Mode=OneTime}"
                                           Margin="0,4"
                                           Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.Database_Toggle, Mode=OneWay}"
                                           IsOn="{x:Bind IsDbEnabled, Mode=TwoWay}"
                                           OffContent="{x:Bind helper:Locale.Current.Lang._Misc.Disabled, Mode=OneWay}"
                                           OnContent="{x:Bind helper:Locale.Current.Lang._Misc.Enabled, Mode=OneWay}" />
                             <Grid x:Name="DbPropertyGrid"
+                                  Visibility="{x:Bind UpstreamSettingsVisibility, Mode=OneTime}"
                                   Width="400"
                                   MaxWidth="400"
                                   HorizontalAlignment="Left"
@@ -2105,6 +2108,7 @@
                                 </Button>
                             </Grid>
                             <StackPanel Width="400"
+                                        Visibility="{x:Bind UpstreamSettingsVisibility, Mode=OneTime}"
                                         MaxWidth="400"
                                         Margin="0,16,0,0"
                                         HorizontalAlignment="Left"
@@ -2567,7 +2571,7 @@
                         </TextBlock>
                     </StackPanel>
                     <NavigationViewItemSeparator Margin="16,16" />
-                    <StackPanel Margin="0,0,0,16">
+                    <StackPanel Margin="0,0,0,16" Visibility="{x:Bind UpstreamSettingsVisibility, Mode=OneTime}">
                         <TextBlock Margin="0,0,0,8"
                                    Style="{ThemeResource SubtitleTextBlockStyle}"
                                    Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.Disclaimer, Mode=OneWay}"

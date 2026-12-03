@@ -1,5 +1,6 @@
 using Hi3Helper.Log;
 using Hi3Helper.SentryHelper;
+using Hi3Helper.Shared.Region;
 using Libsql.Client;
 using System;
 using System.Collections.Generic;
@@ -21,12 +22,14 @@ internal static class DbHandler
     {
         get
         {
+            if (LauncherProduct.IsTheSandbox) return false;
             if (field != null) return field;
             field = DbConfig.DbEnabled;
             return field;
         }
         set
         {
+            if (LauncherProduct.IsTheSandbox) return;
             field              = value;
             DbConfig.DbEnabled = value ?? false;
 
@@ -121,6 +124,7 @@ internal static class DbHandler
 
     public static async Task Init(bool redirectThrow = false, bool bypassEnableFlag = false)
     {
+        if (LauncherProduct.IsTheSandbox) return;
         await Task.Factory.StartNew(DbConfig.Init).ConfigureAwait(false);
             
         if (!bypassEnableFlag && !(IsEnabled ?? false))
@@ -207,7 +211,7 @@ internal static class DbHandler
 
     public static async Task TryInit()
     {
-        if (string.IsNullOrEmpty(Uri) || string.IsNullOrEmpty(Token))
+        if (LauncherProduct.IsTheSandbox || string.IsNullOrEmpty(Uri) || string.IsNullOrEmpty(Token))
             return;
         await Init();
     }

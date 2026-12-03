@@ -12,6 +12,7 @@ using CommunityToolkit.WinUI.Animations;
 using Hi3Helper.Log;
 using Hi3Helper.SentryHelper;
 using Hi3Helper.Shared.ClassStruct;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.Win32.FileDialogCOM;
 using ImageEx;
 using Microsoft.UI.Composition;
@@ -190,6 +191,12 @@ namespace CollapseLauncher.Pages
 
                 if (!GetAppConfigValue("ShowGamePlaytime").ToBool())
                     PlaytimeBtn.Visibility = Visibility.Collapsed;
+
+                if (LauncherProduct.IsTheSandbox)
+                {
+                    PlaytimeDbSyncToggle.Visibility = Visibility.Collapsed;
+                    SyncDbPlaytimeBtn.Visibility = Visibility.Collapsed;
+                }
 
                 if (!DbConfig.DbEnabled)
                 {

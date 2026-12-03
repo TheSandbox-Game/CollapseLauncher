@@ -25,6 +25,7 @@ namespace CollapseLauncher.Helper.Database
 
         public static void Init()
         {
+            if (LauncherProduct.IsTheSandbox) return;
             EnsureConfigExist();
             Load();
             if (!_config.ContainsKey(DbSectionName))
@@ -60,12 +61,13 @@ namespace CollapseLauncher.Helper.Database
 
         private static void Save() => _config.Save(ConfigPath);
         
-        public static IniValue GetConfig(string key) => _config[DbSectionName][key];
+        public static IniValue GetConfig(string key) => LauncherProduct.IsTheSandbox ? default : _config[DbSectionName][key];
 
         private static void SetValue(string key, IniValue value) => _config[DbSectionName]![key] = value;
 
         public static void SetAndSaveValue(string key, IniValue value)
         {
+            if (LauncherProduct.IsTheSandbox) return;
             SetValue(key, value);
             Save();
         }
@@ -82,7 +84,7 @@ namespace CollapseLauncher.Helper.Database
 
         public static bool DbEnabled
         {
-            get => GetConfig("enabled");
+            get => !LauncherProduct.IsTheSandbox && GetConfig("enabled");
             set => SetAndSaveValue("enabled", value);
         }
 
@@ -90,7 +92,7 @@ namespace CollapseLauncher.Helper.Database
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         public static string DbUrl
         {
-            get => GetConfig("url");
+            get => LauncherProduct.IsTheSandbox ? string.Empty : GetConfig("url");
             set => SetAndSaveValue("url", value);
         }
         
@@ -98,7 +100,7 @@ namespace CollapseLauncher.Helper.Database
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         public static string DbToken
         {
-            get => GetConfig("token");
+            get => LauncherProduct.IsTheSandbox ? string.Empty : GetConfig("token");
             set => SetAndSaveValue("token", value);
         }
 
@@ -108,6 +110,7 @@ namespace CollapseLauncher.Helper.Database
         {
             get
             {
+                if (LauncherProduct.IsTheSandbox) return string.Empty;
                 var  c = GetConfig("userGuid");
 
                 if (!string.IsNullOrEmpty(c)) return c; // Return early if config is set

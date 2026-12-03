@@ -1677,6 +1677,8 @@ namespace CollapseLauncher.Pages
         [DebuggerHidden]
         private async void ValidateAndSaveDbButton_Click(object sender, RoutedEventArgs e)
         {
+            if (LauncherProduct.IsTheSandbox) return;
+
             // Disable the validation button while the check is happening
             ButtonBase senderAsButtonBase = sender as ButtonBase;
             senderAsButtonBase.IsEnabled = false;
