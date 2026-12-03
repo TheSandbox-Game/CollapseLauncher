@@ -3,7 +3,9 @@ using CollapseLauncher.Helper.Image;
 using CollapseLauncher.Helper.StreamUtility;
 using CollapseLauncher.XAMLs.Theme.CustomControls;
 using ColorThiefDotNet;
+#if !THESANDBOX_NO_FFMPEG
 using FFmpegInteropX;
+#endif
 using Hi3Helper.Data;
 using Hi3Helper.EncTool.Hashes;
 using Hi3Helper.Log;
@@ -216,14 +218,16 @@ internal static class ColorPaletteUtility
                .SupportedVideoExtensionsLookup
                .Contains(extension))
             {
-                // Try to use Windows Media Foundation for video preview grabber even though
-                // FFmpeg is used. If not supported, then fallback to use FFmpeg's FrameGrabber.
+                // Prefer Windows Media Foundation for video thumbnails.
                 if (!WindowsCodecHelper.IsFileSupportedVideo(filePath,
                                                              out _,
                                                              out _,
                                                              out _,
                                                              out _))
                 {
+#if THESANDBOX_NO_FFMPEG
+                    return null;
+#else
                     using FrameGrabber? ffmpegFrameGrabber  = await FrameGrabber.CreateFromFileAsync(filePath);
                     TimeSpan ffmpegFrameNormalSubDur = ffmpegFrameGrabber.Duration * 0.033d;
                     TimeSpan ffmpegFrameDuration = (ffmpegFrameGrabber.Duration - ffmpegFrameNormalSubDur) * 0.25d;
@@ -261,6 +265,7 @@ internal static class ColorPaletteUtility
 
                     ffmpegFrameExtracted.Position = 0;
                     return ffmpegFrameExtracted;
+#endif
                 }
 
                 StorageFile          storageFile = await StorageFile.GetFileFromPathAsync(filePath);

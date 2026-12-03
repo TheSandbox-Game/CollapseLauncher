@@ -1,4 +1,6 @@
-﻿using FFmpegInteropX;
+﻿#if !THESANDBOX_NO_FFMPEG
+using FFmpegInteropX;
+#endif
 using Hi3Helper.Data;
 using Hi3Helper.Win32.WinRT.WindowsStream;
 using Microsoft.UI;
@@ -19,7 +21,11 @@ namespace CollapseLauncher.XAMLs.Theme.CustomControls;
 
 internal static partial class LayeredBackgroundImageExtensions
 {
-    internal static async Task<(MediaPlayer? MediaPlayer, FFmpegMediaSource? FFmpegMediaSource)>
+    internal static
+#if !THESANDBOX_NO_FFMPEG
+        async
+#endif
+        Task<(MediaPlayer? MediaPlayer, IDisposable? DecoderLease)>
         GetMediaSourceAsync(
             object?           source,
             bool              useFFmpeg,
@@ -33,7 +39,11 @@ internal static partial class LayeredBackgroundImageExtensions
             CancellationToken token          = default)
     {
         if (token.IsCancellationRequested)
+#if THESANDBOX_NO_FFMPEG
+            return Task.FromResult<(MediaPlayer?, IDisposable?)>((null, null));
+#else
             return (null, null);
+#endif
 
         MediaPlayer? mediaPlayer = new()
         {
@@ -52,10 +62,15 @@ internal static partial class LayeredBackgroundImageExtensions
             mediaPlayer.MediaFailed += MediaPlayerOnMediaFailed;
 
         IMediaPlaybackSource? mediaPlaybackSource = null;
-        FFmpegMediaSource?    ffmpegMediaSource   = null;
+#if !THESANDBOX_NO_FFMPEG
+        FFmpegMediaSource? ffmpegMediaSource = null;
+#endif
 
         try
         {
+#if THESANDBOX_NO_FFMPEG
+            mediaPlaybackSource = CreateMediaSourceFromMFTAsync(source);
+#else
             mediaPlaybackSource = !useFFmpeg ? CreateMediaSourceFromMFTAsync(source) : null;
 
             if (useFFmpeg)
@@ -109,6 +124,7 @@ internal static partial class LayeredBackgroundImageExtensions
                 }
             }
 
+#endif
             if (mediaPlaybackSource != null)
             {
                 mediaPlayer.Source = mediaPlaybackSource;
@@ -123,7 +139,11 @@ internal static partial class LayeredBackgroundImageExtensions
             }
         }
 
+#if THESANDBOX_NO_FFMPEG
+        return Task.FromResult<(MediaPlayer?, IDisposable?)>((mediaPlayer, null));
+#else
         return (mediaPlayer, ffmpegMediaSource);
+#endif
 
         void MediaPlayerOnMediaOpened(MediaPlayer sender, object args)
         {

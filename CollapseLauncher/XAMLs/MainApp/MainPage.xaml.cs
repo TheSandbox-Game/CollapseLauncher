@@ -142,8 +142,10 @@ namespace CollapseLauncher
             try
             {
                 NavigationViewItemsContext ??= NavigationViewItemsContext.Create(NavigationViewControl);
+#if !THESANDBOX_NO_FFMPEG
                 if (!LauncherProduct.IsTheSandbox)
                     await ShowFFmpegInstallationDialog();
+#endif
 
                 SubscribeEvents();
                 if (LauncherProduct.IsTheSandbox)

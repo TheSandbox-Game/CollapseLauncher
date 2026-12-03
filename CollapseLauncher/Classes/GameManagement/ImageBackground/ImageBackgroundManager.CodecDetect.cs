@@ -1,6 +1,8 @@
 ﻿using CollapseLauncher.Dialogs;
 using CollapseLauncher.Helper.InternalPInvoke;
+#if !THESANDBOX_NO_FFMPEG
 using CollapseLauncher.Helper.InternalPInvoke.FFmpeg;
+#endif
 using CollapseLauncher.XAMLs.Theme.CustomControls;
 using Hi3Helper.Win32.WinRT.WindowsCodec;
 using System;
@@ -43,6 +45,7 @@ public partial class ImageBackgroundManager
             return (false, false);
         }
 
+#if !THESANDBOX_NO_FFMPEG
         // -- Check using FFmpeg if available
         MediaSupport    codecInfo   = FFmpegPInvoke.GetMediaSupport(localPath);
         PixelColorModel pixelFormat = codecInfo.VideoPixelFormatInfo.ColorModel;
@@ -52,13 +55,18 @@ public partial class ImageBackgroundManager
             return (true, true);
         }
 
+#endif
+
         // -- Check for supported video codec
         if (WindowsCodecHelper.IsFileSupportedVideo(localPath,
                                                     out bool canPlayVideo,
                                                     out bool canPlayAudio,
                                                     out Guid videoCodecGuid,
-                                                    out Guid audioCodecGuid) ||
-            (GlobalIsUseFFmpeg && GlobalIsFFmpegAvailable))
+                                                    out Guid audioCodecGuid)
+#if !THESANDBOX_NO_FFMPEG
+            || (GlobalIsUseFFmpeg && GlobalIsFFmpegAvailable)
+#endif
+           )
         {
             return (true, false);
         }

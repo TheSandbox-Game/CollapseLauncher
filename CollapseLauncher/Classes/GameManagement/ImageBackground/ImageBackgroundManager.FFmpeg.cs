@@ -1,4 +1,5 @@
-﻿using CollapseLauncher.Helper;
+﻿#if !THESANDBOX_NO_FFMPEG
+using CollapseLauncher.Helper;
 using CollapseLauncher.Helper.InternalPInvoke;
 using CollapseLauncher.Helper.InternalPInvoke.FFmpeg;
 using CollapseLauncher.Helper.StreamUtility;
@@ -9,6 +10,10 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.CompilerServices;
+#else
+// The existing WinUI bindings retain their value type when the decoder is absent.
+global using VideoDecoderMode = CollapseLauncher.GameManagement.ImageBackground.NativeVideoDecoderMode;
+#endif
 // ReSharper disable StringLiteralTypo
 // ReSharper disable IdentifierTypo
 // ReSharper disable CommentTypo
@@ -17,8 +22,22 @@ using System.Runtime.CompilerServices;
 
 namespace CollapseLauncher.GameManagement.ImageBackground;
 
+#if THESANDBOX_NO_FFMPEG
+public enum NativeVideoDecoderMode
+{
+    Automatic
+}
+#endif
+
 public partial class ImageBackgroundManager
 {
+#if THESANDBOX_NO_FFMPEG
+    public bool GlobalIsUseFFmpeg { get => false; set { } }
+    public bool GlobalIsFFmpegAvailable => false;
+    public bool GlobalIsFFmpegCurrentlyUsed => false;
+    public string? GlobalCustomFFmpegPath => null;
+    public VideoDecoderMode GlobalFFmpegDecodingMode { get => default; set { } }
+#else
     #region Shared/Static Properties and Fields
 
     private const string GlobalIsUseFFmpegConfigKey        = "GlobalIsUseFFmpeg";
@@ -261,4 +280,5 @@ public partial class ImageBackgroundManager
             }
         }
     }
+#endif
 }

@@ -20,6 +20,7 @@ foreach ($entry in $includedSources.GetEnumerator()) {
     Copy-Item -LiteralPath (Join-Path $ForkDirectory $entry.Value) -Destination (Join-Path $licenses $entry.Key) -Force
 }
 Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Licenses') -File |
+    Where-Object Name -ne 'FFmpegInteropX-LICENSE.txt' |
     Copy-Item -Destination $licenses -Force
 
 function Copy-PackageNotices([string]$Package, [string]$Version) {
@@ -35,6 +36,11 @@ function Copy-PackageNotices([string]$Package, [string]$Version) {
     }
 }
 
+$appSdkLibraries = @($dependencies.libraries.Keys | Where-Object { $_ -match '^Microsoft\.WindowsAppSDK/' })
+if ($appSdkLibraries.Count -ne 1) { throw 'Не удалось определить точную версию Windows App SDK Runtime.' }
+$appSdkVersion = $appSdkLibraries[0].Split('/', 2)[1]
+if ($appSdkVersion -notmatch '^[0-9][0-9a-z.\-+]+$') { throw 'Некорректная версия Windows App SDK Runtime.' }
+
 $packages = @($dependencies.libraries.Keys | Where-Object {
     $_ -match '^(Microsoft\.WindowsAppSDK(?:\.[a-z.]+)?|PhotoSauce\.NativeCodecs\.[a-z]+|runtimepack\.Microsoft\.NETCore\.App\.Runtime\.win-x64)/[^/]+$'
 })
@@ -42,7 +48,13 @@ foreach ($library in $packages) {
     $package, $version = $library.Replace('runtimepack.', '').Split('/', 2)
     if ($version -notmatch '^[0-9][0-9a-z.\-+]+$') { throw "Некорректная версия зависимости $library." }
     Copy-PackageNotices $package $version
-    if ($package -ieq 'Microsoft.WindowsAppSDK') {
-        Copy-PackageNotices 'Microsoft.WindowsAppSDK.Runtime' $version
+}
+Copy-PackageNotices 'Microsoft.WindowsAppSDK.Runtime' $appSdkVersion
+foreach ($notice in @('LICENSE.TXT', 'NOTICE.TXT')) {
+    $entry = "Licenses/microsoft.windowsappsdk.runtime-$appSdkVersion-$notice"
+    $file = Get-Item -LiteralPath (Join-Path $LauncherDirectory $entry) -ErrorAction SilentlyContinue
+    if ($null -eq $file -or $file.PSIsContainer -or $file.Length -eq 0) {
+        throw "Отсутствует обязательное уведомление Windows App SDK Runtime: $entry"
     }
+    $entry
 }

@@ -133,6 +133,10 @@
         <GitSkipCache>true</GitSkipCache>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(TheSandboxProduct)' == 'true'">
+        <DefineConstants>$(DefineConstants);THESANDBOX_NO_FFMPEG</DefineConstants>
+    </PropertyGroup>
+
     <PropertyGroup Condition="'$(PublishAot)' != 'true'">
         <!--
         CET isn't working properly while debugging .NET 9 apps on Windows 10.
@@ -291,7 +295,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="FFmpegInteropX" Version="2.1.0.81200" />
+        <PackageReference Include="FFmpegInteropX" Version="2.1.0.81200" Condition="'$(TheSandboxProduct)' != 'true'" />
         <PackageReference Include="Libsql.Client" Version="0.5.1" />
         <PackageReference Include="ThisAssembly.Constants" Version="2.1.6">
           <PrivateAssets>all</PrivateAssets>
@@ -313,7 +317,7 @@
         Only include FFmpegInteropX NuGet if USEFFMPEGFORVIDEOBG is defined in constants.
         Also, Version="*-*" means grab the latest preview version.
         -->
-        <PackageReference Include="FFmpegInteropX" Version="*-*" Condition="$(DefineConstants.Contains('USEFFMPEGFORVIDEOBG'))" />
+        <PackageReference Include="FFmpegInteropX" Version="*-*" Condition="'$(TheSandboxProduct)' != 'true' And $(DefineConstants.Contains('USEFFMPEGFORVIDEOBG'))" />
         
         <PackageReference Include="GitInfo" Version="3.6.1" PrivateAssets="all" />
         <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />
@@ -393,6 +397,11 @@
         <None Remove="StaticLib\buildScript\**" />
         <Page Remove="StaticLib\buildScript\**" />
         <PRIResource Remove="StaticLib\buildScript\**" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TheSandboxProduct)' == 'true'">
+        <Compile Remove="Classes\Helper\InternalPInvoke\FFmpeg\**;Classes\Helper\InternalPInvoke\FFmpegPInvoke*.cs;Classes\Helper\FFmpegCodecInstaller.cs;XAMLs\MainApp\MainPage.Dialog.cs" />
+        <Content Remove="Lib\**\ffmpeg\**;Assets\Licenses\FFmpeg\**;Assets\Licenses\FFmpegInteropX\**;Assets\FFmpegLogo.svg" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(PublishAot)' == 'true' Or '$(PublishTrimmed)' == 'true'">
@@ -497,7 +506,7 @@
     </ItemGroup>
 
     <Target Name="PostBuild-RemoveFiles" AfterTargets="PostBuildEvent">
-        <Exec Command="del $(ProjectDir)$(OutDir)swresample-*.dll $(ProjectDir)$(OutDir)swscale-*.dll $(ProjectDir)$(OutDir)av*-*.dll $(ProjectDir)$(OutDir)av*-*.dll $(ProjectDir)$(OutDir)av*-*.dll $(ProjectDir)$(OutDir)swresample.lib $(ProjectDir)$(OutDir)swscale.lib $(ProjectDir)$(OutDir)av*.lib&#xD;&#xA;rd /s /q $(ProjectDir)$(OutDir)Lib\win-arm64 &amp; exit 0" />
+        <Exec Condition="'$(TheSandboxProduct)' != 'true'" Command="del $(ProjectDir)$(OutDir)swresample-*.dll $(ProjectDir)$(OutDir)swscale-*.dll $(ProjectDir)$(OutDir)av*-*.dll $(ProjectDir)$(OutDir)av*-*.dll $(ProjectDir)$(OutDir)av*-*.dll $(ProjectDir)$(OutDir)swresample.lib $(ProjectDir)$(OutDir)swscale.lib $(ProjectDir)$(OutDir)av*.lib&#xD;&#xA;rd /s /q $(ProjectDir)$(OutDir)Lib\win-arm64 &amp; exit 0" />
         <RemoveDir Directories="$(OutDir)Lib\win-arm64" Condition="Exists('$(OutDir)Lib\win-arm64')" />
         <RemoveDir Directories="$(OutDir)Lib\win-x86" Condition="Exists('$(OutDir)Lib\win-x86')" />
         <RemoveDir Directories="$(OutDir)Lib\linux-x64" Condition="Exists('$(OutDir)Lib\linux-x64')" />
@@ -508,7 +517,7 @@
     </Target>
     
     <Target Name="PostBuild-RemoveFiles" AfterTargets="Publish">
-        <Exec Command="del $(PublishDir)swresample-*.dll $(PublishDir)swscale-*.dll $(PublishDir)av*-*.dll $(PublishDir)av*-*.dll $(PublishDir)av*-*.dll $(PublishDir)swresample.lib $(PublishDir)swscale.lib $(PublishDir)av*.lib&#xD;&#xA;rd /s /q $(PublishDir)Lib\win-arm64 &amp; exit 0" />
+        <Exec Condition="'$(TheSandboxProduct)' != 'true'" Command="del $(PublishDir)swresample-*.dll $(PublishDir)swscale-*.dll $(PublishDir)av*-*.dll $(PublishDir)av*-*.dll $(PublishDir)av*-*.dll $(PublishDir)swresample.lib $(PublishDir)swscale.lib $(PublishDir)av*.lib&#xD;&#xA;rd /s /q $(PublishDir)Lib\win-arm64 &amp; exit 0" />
         <Exec Command="&quot;$(ProjectDir)aot-locale-cleanup.bat&quot; &quot;$(PublishDir)&quot;" Condition="'$(PublishAot)' == 'true'" />
         <RemoveDir Directories="$(PublishDir)Lib\win-arm64" Condition="Exists('$(PublishDir)Lib\win-arm64')" />
         <RemoveDir Directories="$(PublishDir)Lib\win-x86" Condition="Exists('$(PublishDir)Lib\win-x86')" />

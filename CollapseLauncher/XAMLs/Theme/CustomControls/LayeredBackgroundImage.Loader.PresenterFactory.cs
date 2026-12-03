@@ -2,7 +2,7 @@
 using CollapseLauncher.GameManagement.ImageBackground;
 using CollapseLauncher.Pages;
 using CollapseLauncher.XAMLs.Theme.CustomControls.VideoPresenter;
-using FFmpegInteropX;
+using System;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -103,7 +103,7 @@ public partial class LayeredBackgroundImage
 
         MediaFoundationPresenter? presenter = null;
 
-        (MediaPlayer? mediaPlayer, FFmpegMediaSource? ffmpegMediaSource) =
+        (MediaPlayer? mediaPlayer, IDisposable? decoderLease) =
             await LayeredBackgroundImageExtensions.GetMediaSourceAsync(source,
                                                                        isUseFfmpeg,
                                                                        FfmpegDecoderMode,
@@ -125,7 +125,7 @@ public partial class LayeredBackgroundImage
 
         sourceContext.Player          = mediaPlayer;
         sourceContext.PlayerPresenter = presenter;
-        sourceContext.MediaSource     = ffmpegMediaSource;
+        sourceContext.MediaSource     = decoderLease;
 
         presenter.BindProperty(this,
                                nameof(PixelFormat),

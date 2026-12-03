@@ -126,7 +126,7 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $fork 'LICENSE') -Destination (Join-Path $app 'LICENSE')
     Copy-Item -LiteralPath (Join-Path $fork 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $app 'THIRD_PARTY_NOTICES.md') -Force
-    & (Join-Path $PSScriptRoot 'Launcher/Copy-LauncherLicenseNotices.ps1') -LauncherDirectory $app -ForkDirectory $fork -NuGetPackages $cache
+    $appSdkNotices = & (Join-Path $PSScriptRoot 'Launcher/Copy-LauncherLicenseNotices.ps1') -LauncherDirectory $app -ForkDirectory $fork -NuGetPackages $cache
     [ordered]@{ serverUrl = $auth; protocol = 'game-api-v1' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $app 'auth.json') -Encoding utf8
 
     $workerEntry = 'LauncherUpdate/TheSandbox.Launcher.UpdateWorker.exe'
@@ -149,6 +149,16 @@ try {
         }
         if (-not $entry.PSIsContainer -and $entry.Extension -ieq '.pdb') { [IO.File]::Delete($entry.FullName) }
     }
+    $dependencies = Get-Content -LiteralPath (Join-Path $app 'CollapseLauncher.deps.json') -Raw | ConvertFrom-Json -AsHashtable
+    if ($dependencies.libraries.Keys -match '^FFmpegInteropX(?:[./]|$)') {
+        throw 'В графе зависимостей лаунчера остался FFmpegInteropX.'
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $app -Force -File -Recurse) {
+        if (Test-LauncherFFmpegPath ([IO.Path]::GetRelativePath($app, $entry.FullName))) {
+            throw "В комплект лаунчера попал компонент FFmpeg: $($entry.FullName)"
+        }
+    }
+
     $executable = Join-Path $app 'CollapseLauncher.exe'
     $nativePlugin = Join-Path $module 'TheSandbox.Plugin.dll'
     Assert-LauncherPe $executable
@@ -170,6 +180,7 @@ try {
     $setup = Join-Path $prepared "$packageId-$channel-Setup.exe"
     $entries = @('CollapseLauncher.exe', 'auth.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'Licenses/SharpHPatchZ-LICENSE.txt',
         'Plugins/TheSandbox.Plugin/manifest.json', 'Plugins/TheSandbox.Plugin/TheSandbox.Plugin.dll')
+    $entries += $appSdkNotices
     if ($hasWorker) { $entries += $workerEntry }
     Assert-LauncherArchive $archive $entries
     Assert-LauncherArchive $package (@("$packageId.nuspec") + @($entries | ForEach-Object { "lib/app/$_" }))

@@ -106,6 +106,10 @@ function Assert-LauncherPe {
     finally { $stream.Dispose() }
 }
 
+function Test-LauncherFFmpegPath([string]$Path) {
+    return $Path -match '(?:^|[/\\])(?:ffmpeg(?:[/\\]|\.exe$)|ffplay\.exe$|ffprobe\.exe$|ffmpeginteropx[^/\\]*|(?:avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale)(?:-\d+)?\.dll$)'
+}
+
 function Assert-LauncherArchive {
     param([string]$Archive, [string[]]$RequiredEntries)
 
@@ -113,6 +117,11 @@ function Assert-LauncherArchive {
     try {
         foreach ($entry in $RequiredEntries) {
             if ($null -eq $zip.GetEntry($entry)) { throw "В архиве отсутствует $entry. Файл: $Archive" }
+        }
+        foreach ($entry in $zip.Entries) {
+            if (Test-LauncherFFmpegPath $entry.FullName) {
+                throw "В архив лаунчера попал компонент FFmpeg $($entry.FullName). Файл: $Archive"
+            }
         }
     }
     finally { $zip.Dispose() }

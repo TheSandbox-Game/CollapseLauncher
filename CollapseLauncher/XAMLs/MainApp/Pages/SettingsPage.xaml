@@ -376,6 +376,7 @@
                                         Value="{Binding GlobalBackgroundAudioVolume, Mode=TwoWay}" />
                                 <ToggleSwitch x:Name="VideoCodecUseFfmpeg"
                                               Margin="0,4,0,0"
+                                              Visibility="{x:Bind FFmpegSettingsAvailable, Converter={StaticResource BooleanVisibilityConverter}}"
                                               Header="{x:Bind helper:Locale.Current.Lang._SettingsPage.VideoBackground_UseFFmpeg, Mode=OneWay}"
                                               IsOn="{Binding GlobalIsUseFFmpeg, Mode=TwoWay}"
                                               OffContent="{x:Bind helper:Locale.Current.Lang._Misc.Disabled, Mode=OneWay}"
@@ -2439,7 +2440,9 @@
                             </Grid>
                         </HyperlinkButton>
                     </Grid>
-                    <Grid MinHeight="100"
+                    <Grid x:Name="FFmpegAboutSection"
+                          x:Load="{x:Bind FFmpegSettingsAvailable}"
+                          MinHeight="100"
                           MaxHeight="250"
                           Margin="0,16,0,0"
                           Padding="16"

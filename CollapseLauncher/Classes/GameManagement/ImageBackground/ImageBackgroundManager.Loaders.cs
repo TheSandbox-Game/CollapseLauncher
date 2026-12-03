@@ -139,14 +139,16 @@ public partial class ImageBackgroundManager
 
                         // -- Create or Get element and set background.
                         LayeredBackgroundImage element = CreateOrGetLayerElement();
+#if !THESANDBOX_NO_FFMPEG
                         bool useFFmpeg = forceFFmpeg || (context.IsVideo && GlobalIsUseFFmpeg && GlobalIsFFmpegAvailable);
                         GlobalIsFFmpegCurrentlyUsed = useFFmpeg;
+                        element.UseFfmpegDecoder = useFFmpeg;
+#endif
 
                         // -- If Force Reload previously requested, rapidly nullify the background source.
                         if (forceReloadRequested)
                             element.BackgroundSource = null;
 
-                        element.UseFfmpegDecoder = useFFmpeg;
                         element.BackgroundSource = backgroundToUse;
                         element.ForegroundSource = downloadedOverlayUri;
 
@@ -228,10 +230,12 @@ public partial class ImageBackgroundManager
                                               bindingMode: BindingMode.OneWay,
                                               converter: StaticConverter<StructToStructConverter<ImageBackgroundPixelFormat, DirectXPixelFormat>>.Shared);
 
+#if !THESANDBOX_NO_FFMPEG
         CurrentBackgroundElement.BindProperty(LayeredBackgroundImage.FfmpegDecoderModeProperty,
                                               this,
                                               nameof(GlobalFFmpegDecodingMode),
                                               bindingMode: BindingMode.OneWay);
+#endif
 
         CurrentBackgroundElement.BindProperty(LayeredBackgroundImage.ParallaxHoverSourceProperty,
                                               this,

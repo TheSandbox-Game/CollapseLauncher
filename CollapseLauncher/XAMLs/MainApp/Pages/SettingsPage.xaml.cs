@@ -22,7 +22,9 @@ using CollapseLauncher.Plugins;
 using CollapseLauncher.XAMLs.Theme.ContentDialog;
 using CollapseLauncher.XAMLs.Theme.CustomControls;
 using CommunityToolkit.WinUI;
+#if !THESANDBOX_NO_FFMPEG
 using FFmpegInteropX;
+#endif
 using Hi3Helper.EncTool;
 using Hi3Helper.Log;
 using Hi3Helper.Plugin.Core.Management;
@@ -2476,7 +2478,16 @@ namespace CollapseLauncher.Pages
         #endregion
 
         #region FFmpeg Install
+        private bool FFmpegSettingsAvailable =>
+#if THESANDBOX_NO_FFMPEG
+            false;
+#else
+            true;
+#endif
         
+#if THESANDBOX_NO_FFMPEG
+        private void FFmpegInstall_StartInstallationWizard(object sender, RoutedEventArgs e) { }
+#else
         private async void FFmpegInstall_StartInstallationWizard(object sender, RoutedEventArgs e)
         {
             if (await Dialog_SpawnFfmpegInstallDialog())
@@ -2484,6 +2495,7 @@ namespace CollapseLauncher.Pages
                 ImageBackgroundManager.Shared.RefreshFFmpegBinding();
             }
         }
+#endif
         
         #endregion
     }

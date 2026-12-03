@@ -46,7 +46,9 @@ public partial class ImageBackgroundManager
 
     #region Static Constructor
 
+#if !THESANDBOX_NO_FFMPEG
     public ImageBackgroundManager() => TryRelinkFFmpegPath();
+#endif
 
     #endregion
 
@@ -608,8 +610,10 @@ public partial class ImageBackgroundManager
 
     void INotifyAllPropertyChanged.NotifyAllChanged()
     {
+#if !THESANDBOX_NO_FFMPEG
         OnPropertyChanged(nameof(GlobalFFmpegDecodingMode));
         OnPropertyChanged(nameof(AvailableFFmpegDecodingModes));
+#endif
     }
 }
 

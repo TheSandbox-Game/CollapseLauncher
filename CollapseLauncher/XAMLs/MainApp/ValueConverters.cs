@@ -3,7 +3,9 @@ using CollapseLauncher.GameManagement.ImageBackground;
 using CollapseLauncher.Helper;
 using CollapseLauncher.Helper.Metadata;
 using CollapseLauncher.Plugins;
+#if !THESANDBOX_NO_FFMPEG
 using FFmpegInteropX;
+#endif
 using Hi3Helper.Data;
 using Hi3Helper.EncTool;
 using Hi3Helper.Log;

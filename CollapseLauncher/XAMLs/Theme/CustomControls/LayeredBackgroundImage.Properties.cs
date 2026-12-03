@@ -1,4 +1,6 @@
-﻿using FFmpegInteropX;
+﻿#if !THESANDBOX_NO_FFMPEG
+using FFmpegInteropX;
+#endif
 using Hi3Helper.Data;
 using Hi3Helper.Log;
 using Microsoft.Extensions.Logging;

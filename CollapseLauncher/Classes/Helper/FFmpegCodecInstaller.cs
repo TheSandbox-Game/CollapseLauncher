@@ -25,11 +25,6 @@ namespace CollapseLauncher.Helper;
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class FFmpegMirrorListJsonContext : JsonSerializerContext;
 
-internal interface ICodecExtensionInstaller
-{
-    Task Start();
-}
-
 internal sealed partial class FFmpegCodecInstaller : ProgressBase, ICodecExtensionInstaller
 {
     #region Unused Properties

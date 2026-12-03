@@ -1363,7 +1363,9 @@ namespace CollapseLauncher.Dialogs
             videoCodecString ??= Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupportedFormatTypeUnknown;
 
             string useInternalMfLocale = Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupportedInstallMFCodecsBtn ?? "";
+#if !THESANDBOX_NO_FFMPEG
             string useFfmpegLocale     = Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupportedInstallFFmpegBtn ?? "";
+#endif
 
             TextBlock textBlock = CollapseUIExt.CreateTextBlock();
 
@@ -1377,13 +1379,15 @@ namespace CollapseLauncher.Dialogs
                      .AddTextBlockNewLine()
                      .AddTextBlockLine(string.Format(Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupported4 ?? "", audioCodecGuid), size: 11, weight: FontWeights.Bold)
                      .AddTextBlockNewLine()
-                     .AddTextBlockLine(string.Format(Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupported5 ?? "", canPlayVideo, canPlayAudio), size: 11, weight: FontWeights.Bold)
-                     .AddTextBlockNewLine(2)
+                     .AddTextBlockLine(string.Format(Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupported5 ?? "", canPlayVideo, canPlayAudio), size: 11, weight: FontWeights.Bold);
+#if !THESANDBOX_NO_FFMPEG
+            textBlock.AddTextBlockNewLine(2)
                      .AddTextBlockLine(string.Format(Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupported6 ?? "", useInternalMfLocale, useFfmpegLocale))
                      .AddTextBlockNewLine(2)
                      .AddTextBlockLine(Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupported7, size: 11, weight: FontWeights.Bold)
                      .AddTextBlockNewLine()
                      .AddTextBlockLine(Locale.Current.Lang?._Dialogs?.Media_VideoMFNotSupported8, size: 11);
+#endif
 
             StackPanel panel = CollapseUIExt.CreateStackPanel();
             panel.AddElementToStackPanel(textBlock);
@@ -1399,11 +1403,18 @@ namespace CollapseLauncher.Dialogs
                                                            panel,
                                                            null,
                                                            Locale.Current.Lang?._Misc?.Close,
+#if THESANDBOX_NO_FFMPEG
+                                                           primaryText: useInternalMfLocale,
+#else
                                                            useFfmpegLocale,
                                                            useInternalMfLocale,
+#endif
                                                            defaultButton: ContentDialogButton.Primary,
                                                            dialogTheme: ContentDialogTheme.Error);
 
+#if THESANDBOX_NO_FFMPEG
+            return result == ContentDialogResult.Primary && await Dialog_SpawnMediaFoundationCodecInstallDialog();
+#else
             switch (result)
             {
                 case ContentDialogResult.Primary:
@@ -1414,6 +1425,7 @@ namespace CollapseLauncher.Dialogs
                 default:
                     return false;
             }
+#endif
 
             void ButtonIconCopyDetailsOnClick(object sender, RoutedEventArgs e)
             {
@@ -1487,6 +1499,7 @@ namespace CollapseLauncher.Dialogs
             return true;
         }
 
+#if !THESANDBOX_NO_FFMPEG
         internal static async Task<bool> Dialog_SpawnFfmpegInstallDialog()
         {
             string dialogConfirmInstall        = Locale.Current.Lang?._Dialogs?.Media_VideoFFmpegCodecPrepareInstallBtn ?? "";
@@ -1590,6 +1603,8 @@ namespace CollapseLauncher.Dialogs
             return true;
         }
 
+#endif
+
         internal static async Task<bool> Dialog_SpawnCodecDownloadInstallDialog(
             string                         title,
             ICodecExtensionInstaller       installer,
@@ -1647,7 +1662,7 @@ namespace CollapseLauncher.Dialogs
             {
                 SentryHelper.ExceptionHandler(e);
                 ErrorSender.SendException(e);
-                Logger.WriteLine($"An error occurred while trying to install FFmpeg package: {e}",
+                Logger.WriteLine($"An error occurred while trying to install a media codec package: {e}",
                                     LogType.Error,
                                     true);
                 return false;
@@ -1765,6 +1780,7 @@ namespace CollapseLauncher.Dialogs
             void HideDialog() => DispatcherQueueExtensions.CurrentDispatcherQueue.TryEnqueue(dialog.Hide);
         }
 
+#if !THESANDBOX_NO_FFMPEG
         internal static async Task<ContentDialogResult> Dialog_SpawnStartUpFFmpegInstallDialog()
         {
             const string doNotAskInstallFFmpegKey = "DoNotAskInstallFFmpeg";
@@ -1800,6 +1816,8 @@ namespace CollapseLauncher.Dialogs
                                      dialogTheme: ContentDialogTheme.Warning);
         }
         
+#endif
+
         internal static async Task<bool> Dialog_SpawnLicenseAgreementDialog(params string[] licenseDirsToView)
         {
             string[] availableLicenseFiles = licenseDirsToView.SelectMany(EnumerateLicenses)
