@@ -203,6 +203,8 @@ public partial class ImageBackgroundManager
 
     public static string GetRandomPlaceholderImage()
     {
+        if (LauncherProduct.IsTheSandbox)
+            return LauncherProduct.DefaultBackgroundPath;
         string[] source = PlaceholderBackgroundImageRelPath;
         return source[new Random(Environment.TickCount).Next(0, source.Length - 1)];
     }

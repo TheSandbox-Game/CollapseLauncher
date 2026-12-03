@@ -6,6 +6,7 @@ using CollapseLauncher.Helper.Image;
 using CollapseLauncher.Helper.Metadata;
 using CollapseLauncher.Plugins;
 using Hi3Helper.SentryHelper;
+using Hi3Helper.Shared.Region;
 using Hi3Helper.Win32.WinRT.ToastCOM.Notification;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -109,7 +110,7 @@ namespace CollapseLauncher.Pages.OOBE
                 string? appIconUrl   = ImageLoaderHelper.CopyToLocalIfBase64(iconUrl);
                 string? appPosterUrl = ImageLoaderHelper.CopyToLocalIfBase64(posterUrl);
 
-                return (appIconUrl ?? @"Assets\CollapseLauncherLogoSmall.png", appPosterUrl);
+                return (appIconUrl ?? LauncherProduct.LogoSmallPath, appPosterUrl);
             }
 
             // Get logo name and poster name

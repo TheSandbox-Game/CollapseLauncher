@@ -1233,6 +1233,8 @@ namespace CollapseLauncher.Pages
 
         private Visibility UpstreamSettingsVisibility => LauncherProduct.IsTheSandbox ? Visibility.Collapsed : Visibility.Visible;
 
+        private Uri ProductSupportUri => new(LauncherProduct.SupportIssuesUrl);
+
         private Visibility TheSandboxSettingsVisibility => LauncherProduct.IsTheSandbox ? Visibility.Visible : Visibility.Collapsed;
 
         private string? HttpProxyUrl

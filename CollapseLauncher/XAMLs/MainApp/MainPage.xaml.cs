@@ -23,6 +23,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -83,9 +84,10 @@ namespace CollapseLauncher
         {
             try
             {
-                Logger.WriteLine($"Welcome to Collapse Launcher v{LauncherUpdateHelper.LauncherCurrentVersionString} - {MainEntryPoint.GetVersionString()}");
+                Logger.WriteLine($"Welcome to {LauncherProduct.DisplayName} v{LauncherUpdateHelper.LauncherCurrentVersionString} - {MainEntryPoint.GetVersionString()}");
                 Logger.WriteLine($"Application Data Location:\r\n\t{AppDataFolder}");
                 InitializeComponent();
+                GridBGIconImg.Source = new BitmapImage(new Uri("ms-appx:///" + LauncherProduct.LogoPath));
                 Interlocked.Exchange(ref InnerLauncherConfig.m_mainPage, this);
                 ToggleNotificationPanelBtn.Translation = new Vector3(0,0,16);
                 WebView2Frame.Navigate(typeof(BlankPage));

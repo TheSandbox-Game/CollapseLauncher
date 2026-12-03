@@ -2337,7 +2337,14 @@
                                    Height="36"
                                    HorizontalAlignment="Left"
                                    Source="ms-appx:///Assets/CollapseLauncherLogoWithTextDark.png"
-                                   Stretch="Uniform" />
+                                   Stretch="Uniform"
+                                   Visibility="{x:Bind UpstreamSettingsVisibility, Mode=OneTime}" />
+                            <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="8"
+                                        Visibility="{x:Bind TheSandboxSettingsVisibility, Mode=OneTime}">
+                                <Image Width="36" Height="36" Source="ms-appx:///Assets/TheSandbox/brand_mark.png" />
+                                <TextBlock Text="TheSandbox Launcher" Foreground="#3C2A16"
+                                           Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <StackPanel Grid.Column="1"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Top"
@@ -2531,7 +2538,7 @@
                         <TextBlock Margin="0,8,0,8"
                                    HorizontalAlignment="Left"
                                    Style="{ThemeResource BodyStrongTextBlockStyle}">
-                            <Hyperlink NavigateUri="https://github.com/CollapseLauncher/Collapse/issues"
+                            <Hyperlink NavigateUri="{x:Bind ProductSupportUri, Mode=OneTime}"
                                        UnderlineStyle="None">
                                 <Run Text="{x:Bind helper:Locale.Current.Lang._SettingsPage.ReportIssueBtn, Mode=OneWay}" />
                             </Hyperlink>

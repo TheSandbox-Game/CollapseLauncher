@@ -21,6 +21,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -60,6 +61,7 @@ namespace CollapseLauncher.Pages.OOBE
             };
 
             InitializeComponent();
+            GridBGIconImg.Source = new BitmapImage(new Uri("ms-appx:///" + LauncherProduct.LogoSmallPath));
             WindowUtility.EnableWindowNonClientArea();
             SaveInitialLogoAndTitleTextPos();
             if (LauncherProduct.IsTheSandbox)

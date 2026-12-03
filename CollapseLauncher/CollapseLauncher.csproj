@@ -53,6 +53,7 @@
 
     <PropertyGroup Condition="'$(TheSandboxProduct)' == 'true'">
         <ApplicationManifest>app.thesandbox.manifest</ApplicationManifest>
+        <ApplicationIcon>Assets\TheSandbox\app.ico</ApplicationIcon>
         <ProductName>TheSandbox Launcher</ProductName>
         <Product>TheSandbox Launcher</Product>
         <Description>TheSandbox Launcher</Description>
@@ -75,6 +76,7 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(TheSandboxProduct)' == 'true'">
+        <Content Remove="Assets\Images\GameIcon\**;Assets\Images\GameLogo\**;Assets\Images\GamePoster\**;Assets\Images\PageBackground\**" />
         <AssemblyMetadata Include="TheSandboxLauncherUpdateFeed" Value="$(TheSandboxLauncherUpdateFeed)" />
         <AssemblyMetadata Include="TheSandboxLauncherUpdatePublicKey" Value="$(TheSandboxLauncherUpdatePublicKey)" />
     </ItemGroup>
