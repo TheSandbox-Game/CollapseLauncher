@@ -1,0 +1,11 @@
+{
+  "PluginVersion": "0.1.0",
+  "PluginStandardVersion": "0.1.7.0",
+  "PluginCreationDate": "2026-12-03T00:00:00Z",
+  "ManifestDate": "2026-12-03T00:00:00Z",
+  "MainLibraryName": "TheSandbox.Plugin.dll",
+  "MainPluginName": "TheSandbox",
+  "MainPluginAuthor": "TheSandbox Game",
+  "MainPluginDescription": "TheSandbox game integration",
+  "Assets": []
+}
