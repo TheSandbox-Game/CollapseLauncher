@@ -12,8 +12,10 @@
     <PublishAot>true</PublishAot>
     <NativeLib>Shared</NativeLib>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <DistributionContractsProject Condition="'$(DistributionContractsProject)' == ''">$(MSBuildThisFileDirectory)../../../AuthServer/Modules/AuthServer.Module.Distribution/Distribution.Contracts/Distribution.Contracts.csproj</DistributionContractsProject>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="$(DistributionContractsProject)" />
     <ProjectReference Include="..\Hi3Helper.Plugin.Core\Hi3Helper.Plugin.Core.csproj" />
     <None Update="manifest.json" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

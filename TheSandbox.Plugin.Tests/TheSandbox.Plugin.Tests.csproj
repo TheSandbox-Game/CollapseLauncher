@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <DistributionContractsProject Condition="'$(DistributionContractsProject)' == ''">$(MSBuildThisFileDirectory)../../../AuthServer/Modules/AuthServer.Module.Distribution/Distribution.Contracts/Distribution.Contracts.csproj</DistributionContractsProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <ProjectReference Include="$(DistributionContractsProject)" />
+    <Compile Include="../TheSandbox.Plugin/Installation/ManagedInstallation.cs" Link="Installation/ManagedInstallation.cs" />
+    <Compile Include="../TheSandbox.Plugin/Installation/ManagedInstallationPath.cs" Link="Installation/ManagedInstallationPath.cs" />
+  </ItemGroup>
+</Project>
