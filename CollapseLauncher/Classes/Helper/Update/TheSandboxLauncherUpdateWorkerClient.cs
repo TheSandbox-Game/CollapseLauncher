@@ -30,6 +30,7 @@ internal static class TheSandboxLauncherUpdateWorkerClient
         CancellationToken token)
     {
         string source = GetWorkerPath(appDirectory);
+        using var sourceDirectories = PinDirectoryChain(Path.GetDirectoryName(source)!);
         using var workerFile = OpenStableRead(source);
         if (workerFile.Length is <= 0 or > MaximumWorkerBytes)
             throw new InvalidDataException("The installed launcher update worker has an invalid size.");
@@ -37,6 +38,7 @@ internal static class TheSandboxLauncherUpdateWorkerClient
         byte[] expected = await SHA256.HashDataAsync(workerFile, token).ConfigureAwait(false);
         workerFile.Position = 0;
         string directory = GetWorkerDirectory(appRoot, Convert.ToHexStringLower(expected));
+        using var workerDirectories = PinDirectoryChain(directory);
         string executable = RequirePath(Path.Combine(directory, TheSandboxLauncherUpdateHandoff.WorkerName), directory: false, required: false);
         if (!File.Exists(executable))
         {
